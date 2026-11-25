@@ -148,6 +148,7 @@
     ========================================================= */
 
     const header = $("#siteHeader");
+    let scrollSpyLockedUntil = 0;
 
     /* Keep the fixed header from covering section content. */
     const syncHeaderSpace = () => {
@@ -161,19 +162,57 @@
 
     if (header) {
         let headerScrolled = false;
+        let headerHidden = false;
+        let scrollStopTimer = 0;
 
-        const updateHeader = () => {
-            const next = window.scrollY > 35;
-
-            if (next === headerScrolled) return;
-
-            headerScrolled = next;
-            header.classList.toggle("scrolled", next);
+        const setHeaderHidden = (hidden) => {
+            if (hidden === headerHidden) return;
+            headerHidden = hidden;
+            header.classList.toggle("is-hidden", hidden);
         };
 
-        updateHeader();
+        const scheduleHeaderReveal = () => {
+            window.clearTimeout(scrollStopTimer);
+            scrollStopTimer = window.setTimeout(() => {
+                setHeaderHidden(false);
+            }, 220);
+        };
 
-        window.addEventListener("scroll", updateHeader, { passive: true });
+        const updateHeader = (isInitial = false) => {
+            const currentY = window.scrollY;
+            const next = currentY > 35;
+
+            if (next !== headerScrolled) {
+                headerScrolled = next;
+                header.classList.toggle("scrolled", next);
+            }
+
+            if (isInitial) {
+                setHeaderHidden(false);
+                return;
+            }
+
+            const menuOpen = $("#navList")?.classList.contains("open");
+            if (currentY <= 40 || menuOpen || header.matches(":hover")) {
+                window.clearTimeout(scrollStopTimer);
+                setHeaderHidden(false);
+                return;
+            }
+
+            if (performance.now() >= scrollSpyLockedUntil) {
+                setHeaderHidden(true);
+            }
+
+            scheduleHeaderReveal();
+        };
+
+        updateHeader(true);
+
+        window.addEventListener("scroll", () => updateHeader(false), { passive: true });
+        window.addEventListener("scrollend", () => {
+            window.clearTimeout(scrollStopTimer);
+            setHeaderHidden(false);
+        }, { passive: true });
     }
 
     syncHeaderSpace();
@@ -304,6 +343,7 @@
 
             event.preventDefault();
 
+            scrollSpyLockedUntil = performance.now() + 850;
             scrollToTarget(target);
 
             history.pushState(
@@ -342,6 +382,22 @@
         let scrollTicking = false;
         let layoutTimer = 0;
 
+        const navNamePill = $('#navNamePill');
+        let currentDisplayedName = '';
+        let hoveredName = '';
+
+        const updateNavName = (nextName) => {
+            if (!navNamePill || !nextName || nextName === currentDisplayedName) return;
+            currentDisplayedName = nextName;
+            navNamePill.textContent = nextName;
+            navNamePill.classList.remove('is-switching');
+            void navNamePill.offsetWidth;
+            navNamePill.classList.add('is-switching');
+        };
+
+        const getLinkLabel = (link) =>
+            link ? ($('.nav-label', link)?.textContent?.trim() || link.getAttribute('aria-label') || '') : '';
+
         const moveIndicator = (link, immediate = false) => {
             if (!navIndicator || !link || window.innerWidth <= 900) return;
 
@@ -354,8 +410,7 @@
                 navIndicator.style.transition = 'none';
             }
 
-            navIndicator.style.left = `${left}px`;
-            navIndicator.style.top = `${top}px`;
+            navIndicator.style.transform = `translate3d(${left}px, ${top}px, 0)`;
             navIndicator.style.width = `${width}px`;
             navIndicator.style.height = `${height}px`;
             navIndicator.style.opacity = '1';
@@ -374,7 +429,11 @@
                 else link.removeAttribute('aria-current');
             });
 
-            moveIndicator(linkById.get(id), immediate);
+            const activeLink = linkById.get(id);
+            moveIndicator(activeLink, immediate);
+            if (!hoveredName) {
+                updateNavName(getLinkLabel(activeLink));
+            }
         };
 
         const cacheSectionTops = () => {
@@ -408,6 +467,11 @@
         };
 
         const updateActive = () => {
+            if (performance.now() < scrollSpyLockedUntil) {
+                scrollTicking = false;
+                return;
+            }
+
             const id = currentSectionId();
 
             if (id !== activeId) {
@@ -444,13 +508,47 @@
 
         window.addEventListener('load', refreshLayout, { once: true });
 
+        const unlockScrollSpy = () => {
+            scrollSpyLockedUntil = 0;
+        };
+
+        window.addEventListener('wheel', unlockScrollSpy, { passive: true });
+        window.addEventListener('touchstart', unlockScrollSpy, { passive: true });
+
         navLinks.forEach((link) => {
+            const labelText = getLinkLabel(link);
+
+            link.addEventListener('mouseenter', () => {
+                hoveredName = labelText;
+                updateNavName(labelText);
+            });
+
+            link.addEventListener('focus', () => {
+                hoveredName = labelText;
+                updateNavName(labelText);
+            });
+
             link.addEventListener('click', () => {
                 const href = link.getAttribute('href');
                 if (!href || !href.startsWith('#') || href.length < 2) return;
+                scrollSpyLockedUntil = performance.now() + 850;
                 activeId = href.slice(1);
+                hoveredName = labelText;
                 setActive(activeId);
+                updateNavName(labelText);
             });
+        });
+
+        navList.addEventListener('mouseleave', () => {
+            hoveredName = '';
+            updateNavName(getLinkLabel(linkById.get(activeId)));
+        });
+
+        navList.addEventListener('focusout', (event) => {
+            if (!navList.contains(event.relatedTarget)) {
+                hoveredName = '';
+                updateNavName(getLinkLabel(linkById.get(activeId)));
+            }
         });
     }
 
@@ -881,11 +979,17 @@ if (form && note) {
                 return;
             }
 
+            const submitLabel = submitButton ? $(".btn-label", submitButton) : null;
+
             if (submitButton) {
                 submitButton.disabled = true;
                 submitButton.dataset.originalText =
-                    submitButton.textContent;
-                submitButton.textContent = "Sending...";
+                    (submitLabel ? submitLabel.textContent : submitButton.textContent);
+                if (submitLabel) {
+                    submitLabel.textContent = "Sending...";
+                } else {
+                    submitButton.textContent = "Sending...";
+                }
             }
 
             showNote(
@@ -963,15 +1067,556 @@ if (form && note) {
             } finally {
 
                 if (submitButton) {
-                    submitButton.disabled = false;
-                    submitButton.textContent =
+                    const original =
                         submitButton.dataset.originalText ||
                         "Send Message";
+                    submitButton.disabled = false;
+                    if (submitLabel) {
+                        submitLabel.textContent = original;
+                    } else {
+                        submitButton.textContent = original;
+                    }
                 }
             }
         }
     );
 }
+
+
+    /* =====================================================
+       COPY CONTACT LINKS TO CLIPBOARD
+    ===================================================== */
+
+    const copyButtons = $$("[data-copy]");
+    const copyLiveRegion = $("#copyLiveRegion");
+
+    if (copyButtons.length) {
+        const copyTextFallback = (text) => {
+            const area = document.createElement("textarea");
+            area.value = text;
+            area.setAttribute("readonly", "");
+            area.style.position = "fixed";
+            area.style.opacity = "0";
+            document.body.appendChild(area);
+            area.select();
+            let copied = false;
+            try {
+                copied = document.execCommand("copy");
+            } catch (error) {
+                copied = false;
+            }
+            area.remove();
+            return copied;
+        };
+
+        const writeClipboard = async (text) => {
+            if (navigator.clipboard && window.isSecureContext) {
+                try {
+                    await navigator.clipboard.writeText(text);
+                    return true;
+                } catch (error) {
+                    return copyTextFallback(text);
+                }
+            }
+            return copyTextFallback(text);
+        };
+
+        copyButtons.forEach((button) => {
+            let resetTimer;
+            const label = $(".copy-label", button);
+            const defaultLabel = label ? label.textContent : "Copy";
+
+            button.addEventListener("click", async () => {
+                const value = button.dataset.copy;
+                if (!value) return;
+
+                const ok = await writeClipboard(value);
+                if (!ok) return;
+
+                button.classList.add("is-copied");
+                if (label) {
+                    label.textContent = "Copied!";
+                }
+                if (copyLiveRegion) {
+                    copyLiveRegion.textContent = `Copied ${value} to clipboard.`;
+                }
+
+                window.clearTimeout(resetTimer);
+                resetTimer = window.setTimeout(() => {
+                    button.classList.remove("is-copied");
+                    if (label) {
+                        label.textContent = defaultLabel;
+                    }
+                }, 1800);
+            });
+        });
+    }
+
+
+    /* =====================================================
+       AUTOMATION TESTING SIMULATOR
+    ===================================================== */
+
+    const qaSimulator = $("#qaSimulator");
+
+    if (qaSimulator) {
+        const fwButtons = $$("[data-qa-fw]", qaSimulator);
+        const scenarioSelect = $("#qaScenarioSelect");
+        const runBtn = $("#qaRunBtn");
+        const resetBtn = $("#qaResetBtn");
+        const statusDot = $("#qaStatusDot");
+        const statusText = $("#qaStatusText");
+        const counterSteps = $("#qaCounterSteps");
+        const counterPass = $("#qaCounterPass");
+        const counterFail = $("#qaCounterFail");
+        const counterTime = $("#qaCounterTime");
+        const fileNameEl = $("#qaFileName");
+        const fwTagEl = $("#qaFwTag");
+        const codeBlock = $("#qaCodeBlock");
+        const stepList = $("#qaStepList");
+        const browserUrl = $("#qaBrowserUrl");
+        const browserBadge = $("#qaBrowserBadge");
+        const browserStage = $("#qaBrowserStage");
+        const consoleLog = $("#qaConsoleLog");
+
+        const SCENARIOS = {
+            checkout: {
+                url: "https://ecoshop.test/products",
+                files: {
+                    playwright: { name: "eco-checkout.spec.ts", tag: "Playwright · TypeScript" },
+                    selenium: { name: "EcoCheckoutTest.java", tag: "Selenium · TestNG" }
+                },
+                code: {
+                    playwright: [
+                        "test('Eco Shop cart & checkout flow', async ({ page }) => {",
+                        "  await page.goto('/products');",
+                        "  await page.getByPlaceholder('Search').fill('Bamboo Bottle');",
+                        "  await page.getByRole('button', { name: 'Add to Cart' }).click();",
+                        "  await expect(page.locator('#cart-count')).toHaveText('1');",
+                        "  await page.getByRole('button', { name: 'Checkout' }).click();",
+                        "  await expect(page.locator('.order-status')).toContainText('Confirmed');",
+                        "});"
+                    ],
+                    selenium: [
+                        "@Test public void verifyEcoShopCheckoutFlow() {",
+                        "  driver.get(\"https://ecoshop.test/products\");",
+                        "  driver.findElement(By.id(\"searchBox\")).sendKeys(\"Bamboo Bottle\");",
+                        "  driver.findElement(By.cssSelector(\".add-cart-btn\")).click();",
+                        "  Assert.assertEquals(cartBadge.getText(), \"1\");",
+                        "  driver.findElement(By.id(\"checkoutBtn\")).click();",
+                        "  Assert.assertTrue(orderStatus.getText().contains(\"Confirmed\"));",
+                        "}"
+                    ]
+                },
+                steps: [
+                    {
+                        title: "Navigate to Eco Shop catalog",
+                        codeLine: 1,
+                        ms: 340,
+                        status: "pass",
+                        log: "GET /products → 200 OK (DOM ready)",
+                        ui: { badge: "LOADED", focus: "none", search: "", cart: 0, banner: "Catalog loaded · 24 eco products" }
+                    },
+                    {
+                        title: "Search product: 'Bamboo Bottle'",
+                        codeLine: 2,
+                        ms: 420,
+                        status: "pass",
+                        log: "Typed 'Bamboo Bottle' → 1 matching item rendered",
+                        ui: { badge: "SEARCHING", focus: "search", search: "Bamboo Bottle", cart: 0, banner: "1 product matched filter" }
+                    },
+                    {
+                        title: "Click 'Add to Cart' action",
+                        codeLine: 3,
+                        ms: 390,
+                        status: "pass",
+                        log: "Triggered POST /api/cart/add → 201 Created",
+                        ui: { badge: "UPDATED", focus: "add", search: "Bamboo Bottle", cart: 1, banner: "Bamboo Bottle added to cart" }
+                    },
+                    {
+                        title: "Assert cart badge equals '1'",
+                        codeLine: 4,
+                        ms: 210,
+                        status: "pass",
+                        log: "Assertion passed: #cart-count === '1'",
+                        ui: { badge: "ASSERT OK", focus: "cart", search: "Bamboo Bottle", cart: 1, banner: "Cart count verified (1 item)" }
+                    },
+                    {
+                        title: "Submit checkout & verify order confirmation",
+                        codeLine: 6,
+                        ms: 510,
+                        status: "pass",
+                        log: "Order #ES-4092 confirmed · All assertions passed",
+                        ui: { badge: "PASSED", focus: "checkout", search: "Bamboo Bottle", cart: 1, banner: "Order #ES-4092 Confirmed", success: true }
+                    }
+                ]
+            },
+            login: {
+                url: "https://ecoshop.test/login",
+                files: {
+                    playwright: { name: "auth-validation.spec.ts", tag: "Playwright · TypeScript" },
+                    selenium: { name: "AuthValidationTest.java", tag: "Selenium · TestNG" }
+                },
+                code: {
+                    playwright: [
+                        "test('Login validation & session flow', async ({ page }) => {",
+                        "  await page.goto('/login');",
+                        "  await page.getByRole('button', { name: 'Sign In' }).click();",
+                        "  await expect(page.locator('.field-error')).toBeVisible();",
+                        "  await page.fill('#email', 'qa.tester@ecoshop.test');",
+                        "  await page.fill('#password', '••••••••••');",
+                        "  await page.getByRole('button', { name: 'Sign In' }).click();",
+                        "  await expect(page).toHaveURL(/dashboard/);",
+                        "});"
+                    ],
+                    selenium: [
+                        "@Test public void verifyLoginValidationFlow() {",
+                        "  driver.get(\"https://ecoshop.test/login\");",
+                        "  loginBtn.click();",
+                        "  Assert.assertTrue(errorBanner.isDisplayed());",
+                        "  emailInput.sendKeys(\"qa.tester@ecoshop.test\");",
+                        "  passwordInput.sendKeys(\"••••••••••\");",
+                        "  loginBtn.click();",
+                        "  Assert.assertTrue(driver.getCurrentUrl().contains(\"dashboard\"));",
+                        "}"
+                    ]
+                },
+                steps: [
+                    {
+                        title: "Open /login page",
+                        codeLine: 1,
+                        ms: 310,
+                        status: "pass",
+                        log: "Loaded /login form · 2 required inputs detected",
+                        ui: { mode: "login", badge: "LOADED", email: "", pw: "", msg: "Waiting for credentials", state: "idle" }
+                    },
+                    {
+                        title: "Submit empty form to verify guard",
+                        codeLine: 2,
+                        ms: 280,
+                        status: "pass",
+                        log: "Empty submit blocked → inline validation visible",
+                        ui: { mode: "login", badge: "GUARD OK", email: "", pw: "", msg: "Validation: Email & password required", state: "warn" }
+                    },
+                    {
+                        title: "Fill valid QA test credentials",
+                        codeLine: 4,
+                        ms: 410,
+                        status: "pass",
+                        log: "Populated #email and masked #password fields",
+                        ui: { mode: "login", badge: "TYPING", email: "qa.tester@ecoshop.test", pw: "••••••••••", msg: "Credentials entered", state: "idle" }
+                    },
+                    {
+                        title: "Click Sign In & verify POST /auth/login",
+                        codeLine: 6,
+                        ms: 460,
+                        status: "pass",
+                        log: "POST /api/auth/login → 200 OK (JWT cookie set)",
+                        ui: { mode: "login", badge: "AUTH 200", email: "qa.tester@ecoshop.test", pw: "••••••••••", msg: "Session token verified", state: "idle" }
+                    },
+                    {
+                        title: "Assert redirect to /dashboard",
+                        codeLine: 7,
+                        ms: 290,
+                        status: "pass",
+                        log: "URL matched /dashboard · Welcome panel visible",
+                        ui: { mode: "login", badge: "PASSED", email: "qa.tester@ecoshop.test", pw: "••••••••••", msg: "Signed in → /dashboard", state: "ok" }
+                    }
+                ]
+            },
+            coupon: {
+                url: "https://ecoshop.test/cart",
+                files: {
+                    playwright: { name: "coupon-edge-case.spec.ts", tag: "Playwright · TypeScript" },
+                    selenium: { name: "CouponEdgeCaseTest.java", tag: "Selenium · TestNG" }
+                },
+                code: {
+                    playwright: [
+                        "test('Reject malformed coupon code', async ({ page }) => {",
+                        "  await page.goto('/cart');",
+                        "  await page.fill('#couponCode', 'FREE-999%');",
+                        "  await page.getByRole('button', { name: 'Apply' }).click();",
+                        "  await expect(page.locator('.coupon-error')).toHaveText('Invalid code');",
+                        "  await expect(page.locator('#order-total')).not.toContainText('NaN');",
+                        "});"
+                    ],
+                    selenium: [
+                        "@Test public void verifyInvalidCouponHandling() {",
+                        "  driver.get(\"https://ecoshop.test/cart\");",
+                        "  couponInput.sendKeys(\"FREE-999%\");",
+                        "  applyBtn.click();",
+                        "  Assert.assertEquals(couponError.getText(), \"Invalid code\");",
+                        "  Assert.assertFalse(orderTotal.getText().contains(\"NaN\"));",
+                        "}"
+                    ]
+                },
+                steps: [
+                    {
+                        title: "Open cart with Rs. 649 item subtotal",
+                        codeLine: 1,
+                        ms: 320,
+                        status: "pass",
+                        log: "Loaded /cart · Initial subtotal: Rs. 649.00",
+                        ui: { mode: "coupon", badge: "LOADED", coupon: "", total: "Rs. 649.00", msg: "Subtotal ready", state: "idle" }
+                    },
+                    {
+                        title: "Enter malformed coupon 'FREE-999%'",
+                        codeLine: 2,
+                        ms: 360,
+                        status: "pass",
+                        log: "Filled #couponCode with negative-boundary string 'FREE-999%'",
+                        ui: { mode: "coupon", badge: "INPUT", coupon: "FREE-999%", total: "Rs. 649.00", msg: "Coupon string injected", state: "idle" }
+                    },
+                    {
+                        title: "Click Apply Coupon button",
+                        codeLine: 3,
+                        ms: 410,
+                        status: "pass",
+                        log: "POST /api/coupon/apply returned 200 (expected 400)",
+                        ui: { mode: "coupon", badge: "APPLIED", coupon: "FREE-999%", total: "Rs. NaN", msg: "No validation error displayed", state: "fail" }
+                    },
+                    {
+                        title: "Assert error banner & valid numeric total",
+                        codeLine: 5,
+                        ms: 260,
+                        status: "fail",
+                        log: "ASSERTION FAILED: Expected numeric total, received 'Rs. NaN' — Defect DEF_CART_04 logged",
+                        ui: { mode: "coupon", badge: "DEFECT CAUGHT", coupon: "FREE-999%", total: "Rs. NaN", msg: "Bug Caught: Unhandled NaN total on invalid '%' token", state: "fail" }
+                    }
+                ]
+            }
+        };
+
+        let activeFramework = "playwright";
+        let activeScenarioKey = "checkout";
+        let isRunning = false;
+        let runToken = 0;
+
+        const sleep = (ms) => new Promise((resolve) => window.setTimeout(resolve, ms));
+
+        const escapeHtml = (value) =>
+            String(value)
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;");
+
+        const renderCode = (activeLine = -1) => {
+            const lines = SCENARIOS[activeScenarioKey].code[activeFramework];
+            codeBlock.innerHTML = lines
+                .map((line, index) => {
+                    const activeClass = index === activeLine ? " is-active-line" : "";
+                    return `<span class="qa-code-line${activeClass}"><em>${String(index + 1).padStart(2, "0")}</em>${escapeHtml(line)}</span>`;
+                })
+                .join("");
+        };
+
+        const renderViewport = (stepData = null) => {
+            const scenario = SCENARIOS[activeScenarioKey];
+            browserUrl.textContent = scenario.url;
+
+            if (!stepData) {
+                browserBadge.textContent = "IDLE";
+                browserBadge.className = "qa-browser-badge";
+                browserStage.innerHTML = `
+                    <div class="qa-mock-idle">
+                        <strong>Headless Browser Ready</strong>
+                        <span>Click <b>Run Test</b> to watch ${activeFramework === "playwright" ? "Playwright" : "Selenium"} execute each step live.</span>
+                    </div>
+                `;
+                return;
+            }
+
+            const ui = stepData.ui;
+            browserBadge.textContent = ui.badge;
+            browserBadge.className = `qa-browser-badge${
+                stepData.status === "fail" ? " is-fail" : (ui.success || ui.state === "ok" ? " is-pass" : "")
+            }`;
+
+            if (ui.mode === "login") {
+                browserStage.innerHTML = `
+                    <div class="qa-mock-app">
+                        <div class="qa-mock-field ${ui.email ? "is-filled" : ""}">
+                            <small>Email</small>
+                            <span>${escapeHtml(ui.email || "user@domain.com")}</span>
+                        </div>
+                        <div class="qa-mock-field ${ui.pw ? "is-filled" : ""}">
+                            <small>Password</small>
+                            <span>${escapeHtml(ui.pw || "Enter password")}</span>
+                        </div>
+                        <div class="qa-mock-banner ${ui.state === "ok" ? "is-ok" : (ui.state === "warn" ? "is-warn" : "")}">
+                            ${escapeHtml(ui.msg)}
+                        </div>
+                    </div>
+                `;
+                return;
+            }
+
+            if (ui.mode === "coupon") {
+                browserStage.innerHTML = `
+                    <div class="qa-mock-app">
+                        <div class="qa-mock-toprow">
+                            <span>Eco Shop Cart</span>
+                            <strong>Total: ${escapeHtml(ui.total)}</strong>
+                        </div>
+                        <div class="qa-mock-field ${ui.coupon ? "is-filled" : ""}">
+                            <small>Coupon Input</small>
+                            <span>${escapeHtml(ui.coupon || "Enter promo code")}</span>
+                        </div>
+                        <div class="qa-mock-banner ${ui.state === "fail" ? "is-fail" : ""}">
+                            ${escapeHtml(ui.msg)}
+                        </div>
+                    </div>
+                `;
+                return;
+            }
+
+            browserStage.innerHTML = `
+                <div class="qa-mock-app">
+                    <div class="qa-mock-toprow">
+                        <span class="qa-mock-search ${ui.focus === "search" ? "is-focused" : ""}">
+                            Search: <b>${escapeHtml(ui.search || "...")}</b>
+                        </span>
+                        <span class="qa-mock-cart ${ui.focus === "cart" ? "is-focused" : ""}">
+                            Cart (<b>${ui.cart}</b>)
+                        </span>
+                    </div>
+                    <div class="qa-mock-product ${ui.focus === "add" ? "is-focused" : ""}">
+                        <span>Bamboo Bottle · Rs. 649</span>
+                        <em>${ui.cart > 0 ? "Added ✓" : "Add to Cart"}</em>
+                    </div>
+                    <div class="qa-mock-banner ${ui.success ? "is-ok" : ""}">
+                        ${escapeHtml(ui.banner)}
+                    </div>
+                </div>
+            `;
+        };
+
+        const renderSteps = () => {
+            const steps = SCENARIOS[activeScenarioKey].steps;
+            stepList.innerHTML = steps
+                .map((step, i) => `
+                    <li class="qa-step-item" data-step-index="${i}">
+                        <span class="qa-step-state" aria-hidden="true"></span>
+                        <span class="qa-step-title">${escapeHtml(step.title)}</span>
+                        <span class="qa-step-time">—</span>
+                    </li>
+                `)
+                .join("");
+        };
+
+        const appendLog = (message, tone = "info") => {
+            const line = document.createElement("div");
+            line.className = `qa-log-line is-${tone}`;
+            line.textContent = message;
+            consoleLog.appendChild(line);
+            consoleLog.scrollTop = consoleLog.scrollHeight;
+        };
+
+        const resetSimulator = () => {
+            runToken += 1;
+            isRunning = false;
+            runBtn.disabled = false;
+            const scenario = SCENARIOS[activeScenarioKey];
+            const meta = scenario.files[activeFramework];
+            fileNameEl.textContent = meta.name;
+            fwTagEl.textContent = meta.tag;
+
+            statusDot.className = "qa-sim-status-dot";
+            statusText.textContent = "Ready · Select a scenario and click Run Test";
+            counterSteps.textContent = `0 / ${scenario.steps.length}`;
+            counterPass.textContent = "0";
+            counterFail.textContent = "0";
+            counterTime.textContent = "0.00s";
+
+            renderCode(-1);
+            renderSteps();
+            renderViewport(null);
+            consoleLog.innerHTML = `<div class="qa-log-line is-muted">Initialized ${meta.tag} runner for ${meta.name}</div>`;
+        };
+
+        const runSimulation = async () => {
+            if (isRunning) return;
+            resetSimulator();
+            const currentToken = runToken;
+            isRunning = true;
+            runBtn.disabled = true;
+
+            const scenario = SCENARIOS[activeScenarioKey];
+            const totalSteps = scenario.steps.length;
+            let passed = 0;
+            let failed = 0;
+            let totalMs = 0;
+
+            statusDot.className = "qa-sim-status-dot is-running";
+            statusText.textContent = `Running ${scenario.files[activeFramework].name}...`;
+            appendLog(`▶ Starting ${scenario.files[activeFramework].tag} execution...`, "info");
+
+            for (let i = 0; i < totalSteps; i++) {
+                if (currentToken !== runToken) return;
+                const step = scenario.steps[i];
+                const stepEl = stepList.querySelector(`[data-step-index="${i}"]`);
+                const timeEl = stepEl?.querySelector(".qa-step-time");
+
+                if (stepEl) stepEl.classList.add("is-running");
+                renderCode(step.codeLine);
+                renderViewport(step);
+
+                await sleep(reducedMotion ? 90 : Math.min(620, step.ms + 180));
+                if (currentToken !== runToken) return;
+
+                totalMs += step.ms;
+                if (stepEl) {
+                    stepEl.classList.remove("is-running");
+                    stepEl.classList.add(step.status === "pass" ? "is-pass" : "is-fail");
+                }
+                if (timeEl) timeEl.textContent = `${step.ms}ms`;
+
+                if (step.status === "pass") {
+                    passed += 1;
+                    appendLog(`✓ [${(totalMs / 1000).toFixed(2)}s] ${step.log}`, "pass");
+                } else {
+                    failed += 1;
+                    appendLog(`✕ [${(totalMs / 1000).toFixed(2)}s] ${step.log}`, "fail");
+                }
+
+                counterSteps.textContent = `${i + 1} / ${totalSteps}`;
+                counterPass.textContent = String(passed);
+                counterFail.textContent = String(failed);
+                counterTime.textContent = `${(totalMs / 1000).toFixed(2)}s`;
+            }
+
+            isRunning = false;
+            runBtn.disabled = false;
+
+            if (failed > 0) {
+                statusDot.className = "qa-sim-status-dot is-fail";
+                statusText.textContent = `Completed with ${failed} failure · Defect detected`;
+                appendLog(`■ Suite finished: ${passed} passed, ${failed} failed in ${(totalMs / 1000).toFixed(2)}s`, "fail");
+            } else {
+                statusDot.className = "qa-sim-status-dot is-pass";
+                statusText.textContent = `All ${passed} steps passed in ${(totalMs / 1000).toFixed(2)}s`;
+                appendLog(`■ Suite finished: ${passed}/${totalSteps} passed in ${(totalMs / 1000).toFixed(2)}s`, "pass");
+            }
+        };
+
+        fwButtons.forEach((btn) => {
+            btn.addEventListener("click", () => {
+                activeFramework = btn.dataset.qaFw || "playwright";
+                fwButtons.forEach((b) => b.classList.toggle("is-active", b === btn));
+                resetSimulator();
+            });
+        });
+
+        scenarioSelect.addEventListener("change", () => {
+            activeScenarioKey = scenarioSelect.value;
+            resetSimulator();
+        });
+
+        runBtn.addEventListener("click", runSimulation);
+        resetBtn.addEventListener("click", resetSimulator);
+
+        resetSimulator();
+    }
 
 
     /* =====================================================
@@ -981,7 +1626,7 @@ if (form && note) {
        The original .xlsx file remains available for download.
     ===================================================== */
 
-    const reportOpenButton = $('#openEcoShopReport');
+    const reportOpenButtons = $$('#openEcoShopReport, [data-open-report]');
     const reportModal = $('#reportModal');
     const reportCloseButton = $('#closeReportModal');
     const reportTableWrap = $('#reportTableWrap');
@@ -1280,8 +1925,10 @@ if (form && note) {
         }
     };
 
-    if (reportOpenButton && reportModal) {
-        reportOpenButton.addEventListener('click', openReport);
+    if (reportOpenButtons.length && reportModal) {
+        reportOpenButtons.forEach(button => {
+            button.addEventListener('click', openReport);
+        });
         reportCloseButton?.addEventListener('click', closeReport);
 
         $$('.report-modal [data-close-report]').forEach(element => {
