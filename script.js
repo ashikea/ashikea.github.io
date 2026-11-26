@@ -149,14 +149,15 @@
 
     const header = $("#siteHeader");
     let scrollSpyLockedUntil = 0;
+    let cachedHeaderHeight = header ? header.offsetHeight : 0;
 
     /* Keep the fixed header from covering section content. */
     const syncHeaderSpace = () => {
         if (!header) return;
-        const height = header.offsetHeight;
+        cachedHeaderHeight = header.offsetHeight;
         document.documentElement.style.setProperty(
             '--header-space',
-            `${height + 12}px`
+            `${cachedHeaderHeight + 12}px`
         );
     };
 
@@ -164,8 +165,19 @@
         const navListEl = $("#navList");
         let headerScrolled = false;
         let headerHidden = false;
+        let headerHovered = false;
         let headerTicking = false;
         let scrollStopTimer = 0;
+        let scrollingClassTimer = 0;
+
+        header.addEventListener("pointerenter", () => {
+            headerHovered = true;
+            setHeaderHidden(false);
+        }, { passive: true });
+
+        header.addEventListener("pointerleave", () => {
+            headerHovered = false;
+        }, { passive: true });
 
         const setHeaderHidden = (hidden) => {
             if (hidden === headerHidden) return;
@@ -173,11 +185,22 @@
             header.classList.toggle("is-hidden", hidden);
         };
 
+        const markScrolling = () => {
+            if (!document.documentElement.classList.contains("is-scrolling")) {
+                document.documentElement.classList.add("is-scrolling");
+            }
+            window.clearTimeout(scrollingClassTimer);
+            scrollingClassTimer = window.setTimeout(() => {
+                document.documentElement.classList.remove("is-scrolling");
+            }, 180);
+        };
+
         const scheduleHeaderReveal = () => {
             window.clearTimeout(scrollStopTimer);
             scrollStopTimer = window.setTimeout(() => {
                 setHeaderHidden(false);
-            }, 220);
+                document.documentElement.classList.remove("is-scrolling");
+            }, 200);
         };
 
         const updateHeader = (isInitial = false) => {
@@ -195,8 +218,10 @@
                 return;
             }
 
+            markScrolling();
+
             const menuOpen = navListEl?.classList.contains("open");
-            if (currentY <= 40 || menuOpen || header.matches(":hover")) {
+            if (currentY <= 40 || menuOpen || headerHovered) {
                 window.clearTimeout(scrollStopTimer);
                 setHeaderHidden(false);
                 return;
@@ -219,7 +244,9 @@
 
         window.addEventListener("scrollend", () => {
             window.clearTimeout(scrollStopTimer);
+            window.clearTimeout(scrollingClassTimer);
             setHeaderHidden(false);
+            document.documentElement.classList.remove("is-scrolling");
         }, { passive: true });
     }
 
@@ -307,8 +334,8 @@
             return;
         }
 
-        const headerOffset = header
-            ? header.offsetHeight + 18
+        const headerOffset = cachedHeaderHeight
+            ? cachedHeaderHeight + 18
             : 0;
 
         const targetTop =
@@ -379,6 +406,8 @@
         });
 
         let sectionTops = [];
+        let cachedMaxScroll = 0;
+        let cachedViewportHeight = window.innerHeight;
         let activeId = '';
         let scrollTicking = false;
         let layoutTimer = 0;
@@ -420,8 +449,9 @@
             navIndicator.style.opacity = '1';
 
             if (immediate) {
-                void navIndicator.offsetWidth;
-                navIndicator.style.transition = '';
+                window.requestAnimationFrame(() => {
+                    navIndicator.style.transition = '';
+                });
             }
         };
 
@@ -442,6 +472,8 @@
 
         const cacheSectionTops = () => {
             const pageY = window.scrollY;
+            cachedViewportHeight = window.innerHeight;
+            cachedMaxScroll = Math.max(0, document.documentElement.scrollHeight - cachedViewportHeight);
             sectionTops = sections.map((section) => ({
                 id: section.id,
                 top: Math.round(section.getBoundingClientRect().top + pageY)
@@ -451,8 +483,7 @@
         const currentSectionId = () => {
             if (!sectionTops.length) return sections[0].id;
 
-            const headerHeight = header ? header.offsetHeight : 0;
-            const marker = window.scrollY + headerHeight + Math.min(130, window.innerHeight * 0.18);
+            const marker = window.scrollY + cachedHeaderHeight + Math.min(130, cachedViewportHeight * 0.18);
             let current = sectionTops[0].id;
 
             for (let i = sectionTops.length - 1; i >= 0; i--) {
@@ -462,8 +493,7 @@
                 }
             }
 
-            const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-            if (window.scrollY >= maxScroll - 8) {
+            if (window.scrollY >= cachedMaxScroll - 8) {
                 current = sectionTops[sectionTops.length - 1].id;
             }
 
@@ -511,6 +541,16 @@
         }, { passive: true });
 
         window.addEventListener('load', refreshLayout, { once: true });
+        document.fonts?.ready?.then(refreshLayout);
+
+        if ('ResizeObserver' in window) {
+            let bodyResizeTimer = 0;
+            const bodyObserver = new ResizeObserver(() => {
+                window.clearTimeout(bodyResizeTimer);
+                bodyResizeTimer = window.setTimeout(refreshLayout, 180);
+            });
+            bodyObserver.observe(document.body);
+        }
 
         const unlockScrollSpy = () => {
             scrollSpyLockedUntil = 0;
@@ -586,7 +626,7 @@
                     counters.get(parent) || 0;
 
                 const delay =
-                    Math.min(current * 0.07, 0.35);
+                    Math.min(current * 0.04, 0.14);
 
                 item.style.setProperty(
                     "--rd",
@@ -621,8 +661,8 @@
                     },
                     {
                         rootMargin:
-                            "0px 0px -8% 0px",
-                        threshold: 0.08
+                            "70px 0px 45px 0px",
+                        threshold: 0.01
                     }
                 );
 

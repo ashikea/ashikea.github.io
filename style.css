@@ -9602,6 +9602,94 @@ body.report-viewer-open .chatbot-widget {
 }
 
 /* =========================================================
+   GLOBAL ANTI-JANK & COMPOSITOR SCROLL OPTIMIZATION
+   Eliminates horizontal overflow scroll traps, removes heavy
+   multi-layer blurs & background raster work while scrolling.
+========================================================= */
+
+html,
+body {
+    overflow-x: clip !important;
+}
+
+.site-header {
+    transition: transform 0.32s var(--ease), opacity 0.26s var(--ease) !important;
+    contain: layout style;
+}
+
+.site-header .nav,
+.site-header.scrolled .nav,
+:root[data-theme="dark"] .site-header .nav,
+:root[data-theme="dark"] .site-header.scrolled .nav {
+    -webkit-backdrop-filter: blur(14px) saturate(160%) !important;
+    backdrop-filter: blur(14px) saturate(160%) !important;
+}
+
+@media (max-width: 900px) {
+    .site-header .nav,
+    .site-header.scrolled .nav,
+    .site-header .nav-list,
+    .site-header .nav-list.open {
+        -webkit-backdrop-filter: blur(12px) saturate(155%) !important;
+        backdrop-filter: blur(12px) saturate(155%) !important;
+    }
+}
+
+.nav-indicator {
+    will-change: transform;
+}
+
+/* Eliminate expensive Gaussian blur on decorative gradient blobs & repeated cards */
+.blob,
+.liquid-wave {
+    filter: none !important;
+}
+
+.qa-sim-shell,
+.hero-portrait-card,
+.hero-badge,
+.hero-btn,
+.qa-metric,
+.qa-api-label,
+.chatbot-panel {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+}
+
+/* Smooth crisp reveal without blur or sudden pop-in */
+.reveal {
+    filter: none !important;
+    transform: translate3d(0, 18px, 0);
+    transition:
+        opacity 0.38s var(--ease) var(--rd, 0s),
+        transform 0.38s var(--ease) var(--rd, 0s) !important;
+}
+
+.reveal.in-view {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+    will-change: auto;
+}
+
+/* Pause decorative infinite background loops while scrolling so GPU stays 100% dedicated to scroll */
+html.is-scrolling .bg-layer::before,
+html.is-scrolling .blob,
+html.is-scrolling .liquid-wave,
+html.is-scrolling .particle,
+html.is-scrolling .qa-cube,
+html.is-scrolling .hero-portrait-card,
+html.is-scrolling .hero-title {
+    animation-play-state: paused !important;
+}
+
+/* Isolate inner scrollable regions so they scroll cleanly without bleeding */
+.chatbot-messages {
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
+}
+
+/* =========================================================
    EDUCATION & QA ENGINEERING ROADMAP MODAL
    Interactive traveling timeline from 10th -> 12th -> BCA
    -> MCA -> QA Engineering Modules (1-10).
