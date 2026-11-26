@@ -161,8 +161,10 @@
     };
 
     if (header) {
+        const navListEl = $("#navList");
         let headerScrolled = false;
         let headerHidden = false;
+        let headerTicking = false;
         let scrollStopTimer = 0;
 
         const setHeaderHidden = (hidden) => {
@@ -179,6 +181,7 @@
         };
 
         const updateHeader = (isInitial = false) => {
+            headerTicking = false;
             const currentY = window.scrollY;
             const next = currentY > 35;
 
@@ -192,7 +195,7 @@
                 return;
             }
 
-            const menuOpen = $("#navList")?.classList.contains("open");
+            const menuOpen = navListEl?.classList.contains("open");
             if (currentY <= 40 || menuOpen || header.matches(":hover")) {
                 window.clearTimeout(scrollStopTimer);
                 setHeaderHidden(false);
@@ -208,7 +211,12 @@
 
         updateHeader(true);
 
-        window.addEventListener("scroll", () => updateHeader(false), { passive: true });
+        window.addEventListener("scroll", () => {
+            if (headerTicking) return;
+            headerTicking = true;
+            window.requestAnimationFrame(() => updateHeader(false));
+        }, { passive: true });
+
         window.addEventListener("scrollend", () => {
             window.clearTimeout(scrollStopTimer);
             setHeaderHidden(false);
@@ -317,13 +325,6 @@
 
     const qaScrollCue = document.querySelector('.qa-scroll-cue');
 
-    if (qaScrollCue) {
-        qaScrollCue.addEventListener('click', () => {
-            const target = document.querySelector('#about');
-            scrollToTarget(target);
-        });
-    }
-
 
     $$('a[href^="#"]').forEach((link) => {
 
@@ -391,8 +392,11 @@
             currentDisplayedName = nextName;
             navNamePill.textContent = nextName;
             navNamePill.classList.remove('is-switching');
-            void navNamePill.offsetWidth;
-            navNamePill.classList.add('is-switching');
+            window.requestAnimationFrame(() => {
+                if (navNamePill.textContent === currentDisplayedName) {
+                    navNamePill.classList.add('is-switching');
+                }
+            });
         };
 
         const getLinkLabel = (link) =>
@@ -753,14 +757,23 @@ scheduleParticles(createParticles);
             // The dot follows the pointer directly.
             dot.style.transform = `translate3d(${mouseX}px, ${mouseY}px, 0) translate3d(-50%, -50%, 0)`;
 
-            // The ring follows with a small, smooth spring-like delay.
-            ringX += (mouseX - ringX) * 0.17;
-            ringY += (mouseY - ringY) * 0.17;
+            const dx = mouseX - ringX;
+            const dy = mouseY - ringY;
+            const settled = Math.abs(dx) < 0.25 && Math.abs(dy) < 0.25;
+
+            if (settled) {
+                ringX = mouseX;
+                ringY = mouseY;
+            } else {
+                // The ring follows with a small, smooth spring-like delay.
+                ringX += dx * 0.17;
+                ringY += dy * 0.17;
+            }
 
             ring.style.transform = `translate3d(${ringX}px, ${ringY}px, 0) translate3d(-50%, -50%, 0)`;
             ripple.style.transform = `translate3d(${mouseX}px, ${mouseY}px, 0) translate3d(-50%, -50%, 0)`;
 
-            if (pointerActive) {
+            if (pointerActive && !settled) {
                 rafId = window.requestAnimationFrame(render);
             } else {
                 rafId = 0;
@@ -849,7 +862,109 @@ if (form && note) {
     const name = $("#name", form);
     const email = $("#email", form);
     const message = $("#message", form);
+    const autoMessageBtn = $("#autoMessageBtn", form);
     const submitButton = $('button[type="submit"]', form);
+    const deliveryTrack = $("#contactDelivery");
+    const deliveryDestLabel = deliveryTrack ? $(".delivery-dest-label", deliveryTrack) : null;
+    let deliveryHideTimer = 0;
+
+    const defaultMessageTemplates = [
+        (sender) =>
+            `Hi Ashik,\n\nI visited your portfolio and would like to connect regarding QA Engineering / Software Testing opportunities.${sender ? `\n\nBest regards,\n${sender}` : ""}`,
+        (sender) =>
+            `Hi Ashik,\n\nWe reviewed your QA automation and Software Engineering projects and would love to schedule a quick conversation.${sender ? `\n\nBest regards,\n${sender}` : ""}`,
+        (sender) =>
+            `Hi Ashik,\n\nI'm reaching out to discuss a potential testing or software development collaboration with you.${sender ? `\n\nBest regards,\n${sender}` : ""}`,
+        (sender) =>
+            `Hi Ashik,\n\nYour manual testing reports and Playwright/Selenium work look great. Let's connect when you're available.${sender ? `\n\nBest regards,\n${sender}` : ""}`
+    ];
+
+    let messageTemplateIndex = -1;
+    let autoTypingTimer = 0;
+    let isTypingAutoMessage = false;
+
+    const buildDefaultMessage = (idx = 0) => {
+        const sender = name ? name.value.trim() : "";
+        const fn = defaultMessageTemplates[idx % defaultMessageTemplates.length];
+        return fn(sender);
+    };
+
+    const syncSubmitState = () => {
+        if (!submitButton) return;
+        const hasMessage = Boolean(message && message.value.trim().length > 0);
+        submitButton.disabled = isTypingAutoMessage || !hasMessage;
+    };
+
+    const stopAutoTyping = (sync = true) => {
+        window.clearTimeout(autoTypingTimer);
+        autoTypingTimer = 0;
+        isTypingAutoMessage = false;
+        autoMessageBtn?.classList.remove("is-typing");
+        autoMessageBtn?.setAttribute("aria-busy", "false");
+        if (sync) syncSubmitState();
+    };
+
+    const startAutoTyping = () => {
+        if (!message) return;
+
+        stopAutoTyping(false);
+        messageTemplateIndex = (messageTemplateIndex + 1) % defaultMessageTemplates.length;
+
+        const fullText = buildDefaultMessage(messageTemplateIndex);
+        const tokens = fullText.match(/\S+\s*/g) || [fullText];
+
+        message.value = "";
+        message.classList.remove("invalid");
+        message.removeAttribute("aria-invalid");
+        clearNote();
+
+        if (reducedMotion) {
+            message.value = fullText;
+            syncSubmitState();
+            return;
+        }
+
+        isTypingAutoMessage = true;
+        autoMessageBtn?.classList.add("is-typing");
+        autoMessageBtn?.setAttribute("aria-busy", "true");
+        syncSubmitState();
+
+        let wordIndex = 0;
+        const typeNextWord = () => {
+            if (!isTypingAutoMessage) return;
+
+            message.value += tokens[wordIndex];
+            message.scrollTop = message.scrollHeight;
+            wordIndex++;
+
+            if (wordIndex < tokens.length) {
+                autoTypingTimer = window.setTimeout(typeNextWord, 115);
+            } else {
+                stopAutoTyping(true);
+            }
+        };
+
+        autoTypingTimer = window.setTimeout(typeNextWord, 90);
+    };
+
+    syncSubmitState();
+
+    if (message) {
+        message.addEventListener("input", () => {
+            if (isTypingAutoMessage) {
+                stopAutoTyping(true);
+            } else {
+                syncSubmitState();
+            }
+        });
+    }
+
+    if (autoMessageBtn) {
+        autoMessageBtn.addEventListener("click", () => {
+            startAutoTyping();
+            message?.focus();
+        });
+    }
 
     const emailPattern =
         /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -911,6 +1026,10 @@ if (form && note) {
         async (event) => {
 
             event.preventDefault();
+
+            if (isTypingAutoMessage) {
+                return;
+            }
 
             const nameValue =
                 name.value.trim();
@@ -992,6 +1111,20 @@ if (form && note) {
                 }
             }
 
+            if (deliveryTrack) {
+                window.clearTimeout(deliveryHideTimer);
+                deliveryTrack.classList.remove("is-active", "is-delivering", "is-delivered", "is-failed");
+                if (deliveryDestLabel) deliveryDestLabel.textContent = "Ashik";
+                window.requestAnimationFrame(() => {
+                    deliveryTrack.classList.add("is-active");
+                    window.requestAnimationFrame(() => {
+                        deliveryTrack.classList.add("is-delivering");
+                    });
+                });
+            }
+
+            const sendStartedAt = performance.now();
+
             showNote(
                 "Sending your message...",
                 "success"
@@ -1028,6 +1161,21 @@ if (form && note) {
                     response.ok &&
                     result.success
                 ) {
+                    const elapsed = performance.now() - sendStartedAt;
+                    const minTravelWait = reducedMotion ? 0 : Math.max(0, 2400 - elapsed);
+                    if (minTravelWait > 0) {
+                        await new Promise((r) => window.setTimeout(r, minTravelWait));
+                    }
+
+                    if (deliveryTrack) {
+                        deliveryTrack.classList.remove("is-delivering", "is-failed");
+                        deliveryTrack.classList.add("is-delivered");
+                        if (deliveryDestLabel) deliveryDestLabel.textContent = "Delivered";
+                        deliveryHideTimer = window.setTimeout(() => {
+                            deliveryTrack.classList.remove("is-active", "is-delivered");
+                            if (deliveryDestLabel) deliveryDestLabel.textContent = "Ashik";
+                        }, 5200);
+                    }
 
                     showNote(
                         "Message sent successfully! Thank you for contacting me.",
@@ -1035,6 +1183,8 @@ if (form && note) {
                     );
 
                     form.reset();
+                    messageTemplateIndex = -1;
+                    syncSubmitState();
 
                     [name, email, message]
                         .filter(Boolean)
@@ -1044,6 +1194,11 @@ if (form && note) {
                         });
 
                 } else {
+                    if (deliveryTrack) {
+                        deliveryTrack.classList.remove("is-delivering", "is-delivered");
+                        deliveryTrack.classList.add("is-failed");
+                        if (deliveryDestLabel) deliveryDestLabel.textContent = "Failed";
+                    }
 
                     showNote(
                         result.message ||
@@ -1053,6 +1208,11 @@ if (form && note) {
                 }
 
             } catch (error) {
+                if (deliveryTrack) {
+                    deliveryTrack.classList.remove("is-delivering", "is-delivered");
+                    deliveryTrack.classList.add("is-failed");
+                    if (deliveryDestLabel) deliveryDestLabel.textContent = "Failed";
+                }
 
                 console.error(
                     "Web3Forms error:",
@@ -1070,18 +1230,48 @@ if (form && note) {
                     const original =
                         submitButton.dataset.originalText ||
                         "Send Message";
-                    submitButton.disabled = false;
                     if (submitLabel) {
                         submitLabel.textContent = original;
                     } else {
                         submitButton.textContent = original;
                     }
+                    syncSubmitState();
                 }
             }
         }
     );
 }
 
+
+    /* =====================================================
+       LIVE CALENDAR DATE & TIME WITH SECONDS (CONTACT)
+    ===================================================== */
+
+    const contactLiveClock = $("#contactLiveClock");
+
+    if (contactLiveClock) {
+        const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+        const pad2 = (n) => String(n).padStart(2, "0");
+
+        const updateContactClock = () => {
+            const now = new Date();
+            const dayName = weekdays[now.getDay()];
+            const dd = pad2(now.getDate());
+            const mm = pad2(now.getMonth() + 1);
+            const yyyy = now.getFullYear();
+
+            let hours = now.getHours();
+            const period = hours >= 12 ? "PM" : "AM";
+            hours = hours % 12 || 12;
+
+            const timeStr = `${pad2(hours)}:${pad2(now.getMinutes())}:${pad2(now.getSeconds())} ${period}`;
+            contactLiveClock.textContent = `${dayName}, ${dd}/${mm}/${yyyy} \u00b7 ${timeStr}`;
+            contactLiveClock.setAttribute("datetime", now.toISOString());
+        };
+
+        updateContactClock();
+        window.setInterval(updateContactClock, 1000);
+    }
 
     /* =====================================================
        COPY CONTACT LINKS TO CLIPBOARD
@@ -1630,6 +1820,7 @@ if (form && note) {
     const reportModal = $('#reportModal');
     const reportCloseButton = $('#closeReportModal');
     const reportTableWrap = $('#reportTableWrap');
+    const reportHeaderMeta = $('#reportHeaderMeta');
     const reportSheetTabs = $('#reportSheetTabs');
     const reportStatus = $('#reportStatus');
 
@@ -1683,35 +1874,62 @@ if (form && note) {
         );
     };
 
-    const renderMetadata = (rows, headerIndex) => {
-        if (!reportTableWrap || headerIndex <= 0) return '';
+    const extractReportMeta = (rows, headerIndex, sheetName) => {
+        const defaults = {
+            project: 'ECO SHOP',
+            env: 'OS:WINDOWS,BROWSER:CHROME',
+            verifiedBy: 'VERIFIED BY : RAKHY BASIL',
+            testedBy: 'TESTED BY: ASHIK E A',
+            date: 'DATE :07/08/2026',
+            page: (sheetName || 'TEST REPORT').replace(/_/g, ' ').toUpperCase()
+        };
 
-        const metadataRows = rows.slice(0, headerIndex)
-            .filter(row => Array.isArray(row) && row.some(value => escapeText(value).trim() !== ''));
-
-        if (!metadataRows.length) return '';
-
-        const wrapper = document.createElement('div');
-        wrapper.className = 'report-metadata';
-
-        metadataRows.forEach(row => {
-            const item = document.createElement('div');
-            item.className = 'report-metadata-row';
-
-            row.forEach((value, index) => {
-                const text = escapeText(value).trim();
-                if (!text) return;
-
-                const cell = document.createElement('span');
-                cell.textContent = text;
-                cell.className = index === 0 ? 'report-meta-primary' : 'report-meta-secondary';
-                item.appendChild(cell);
+        const rawItems = [];
+        if (headerIndex > 0) {
+            rows.slice(0, headerIndex).forEach(row => {
+                if (!Array.isArray(row)) return;
+                row.forEach(cell => {
+                    const text = escapeText(cell).trim();
+                    if (text) rawItems.push(text);
+                });
             });
+        }
 
-            if (item.children.length) wrapper.appendChild(item);
+        if (rawItems.length >= 5) {
+            return rawItems.map(item =>
+                item.replace(/^OS:WINDOWS,BROWSE:CHROME$/i, 'OS:WINDOWS,BROWSER:CHROME')
+            );
+        }
+
+        const pageTitle = rawItems.length ? rawItems[0] : defaults.page;
+        return [
+            defaults.project,
+            defaults.env,
+            defaults.verifiedBy,
+            defaults.testedBy,
+            defaults.date,
+            pageTitle
+        ];
+    };
+
+    const renderMetadata = (rows, headerIndex, sheetName) => {
+        if (!reportHeaderMeta) return;
+
+        const items = extractReportMeta(rows, headerIndex, sheetName);
+        const frag = document.createDocumentFragment();
+
+        items.forEach((text, index) => {
+            const chip = document.createElement('span');
+            const isPrimary = index === 0 || index === items.length - 1;
+            chip.className = isPrimary
+                ? 'report-meta-chip is-highlight'
+                : 'report-meta-chip';
+            chip.textContent = text;
+            frag.appendChild(chip);
         });
 
-        return wrapper;
+        reportHeaderMeta.innerHTML = '';
+        reportHeaderMeta.appendChild(frag);
     };
 
     const renderReportSheet = (sheetIndex) => {
@@ -1724,19 +1942,31 @@ if (form && note) {
 
         const rows = sheet.rows;
         if (!rows.length) {
+            renderMetadata(rows, 0, sheet.name);
             reportTableWrap.innerHTML = '<div class="report-error"><strong>This sheet is empty.</strong></div>';
             setReportStatus(`${sheet.name} · Empty sheet`);
             return;
         }
 
         const headerIndex = findHeaderIndex(rows);
+        renderMetadata(rows, headerIndex, sheet.name);
+
         const header = rows[headerIndex] || [];
         const dataRows = rows.slice(headerIndex + 1);
-        const columnCount = getColumnCount(rows);
+        const visibleRowsList = dataRows.filter(row =>
+            Array.isArray(row) && row.some(value => escapeText(value).trim() !== '')
+        );
+
+        let columnCount = getColumnCount([header, ...visibleRowsList]);
+        while (
+            columnCount > 1 &&
+            !escapeText(header[columnCount - 1]).trim() &&
+            !visibleRowsList.some(row => escapeText(row[columnCount - 1]).trim() !== '')
+        ) {
+            columnCount--;
+        }
 
         const container = document.createDocumentFragment();
-        const metadata = renderMetadata(rows, headerIndex);
-        if (metadata) container.appendChild(metadata);
 
         const tableOuter = document.createElement('div');
         tableOuter.className = 'report-table-scroll';
@@ -1758,9 +1988,7 @@ if (form && note) {
 
         const tbody = document.createElement('tbody');
 
-        dataRows.forEach(row => {
-            if (!Array.isArray(row)) return;
-
+        visibleRowsList.forEach(row => {
             const tr = document.createElement('tr');
 
             for (let col = 0; col < columnCount; col++) {
@@ -1789,10 +2017,10 @@ if (form && note) {
 
         reportTableWrap.innerHTML = '';
         reportTableWrap.appendChild(container);
+        tableOuter.scrollTop = 0;
+        tableOuter.scrollLeft = 0;
 
-        const visibleRows = dataRows.filter(row =>
-            Array.isArray(row) && row.some(value => escapeText(value).trim() !== '')
-        ).length;
+        const visibleRows = visibleRowsList.length;
 
         setReportStatus(`${sheet.name} · ${visibleRows} rows`);
 
@@ -1800,6 +2028,13 @@ if (form && note) {
             const selected = index === sheetIndex;
             tab.classList.toggle('active', selected);
             tab.setAttribute('aria-selected', String(selected));
+            if (selected && typeof tab.scrollIntoView === 'function') {
+                tab.scrollIntoView({
+                    behavior: reducedMotion ? 'auto' : 'smooth',
+                    block: 'nearest',
+                    inline: 'center'
+                });
+            }
         });
     };
 
@@ -1945,6 +2180,527 @@ if (form && note) {
         });
     }
 
+
+    /* =====================================================
+       DUAL RESUME VIEWER & DOWNLOAD MODAL (QA & SOFTWARE ENG)
+       Renders crisp scrollable PDF canvases (X & Y scroll) via
+       PDF.js with graceful native iframe fallback on file://.
+    ===================================================== */
+    const resumeModal = $('#resumeModal');
+    const resumeOpenButtons = $$('[data-open-resume]');
+    const resumeCloseButtons = $$('[data-close-resume]');
+    const resumeTabButtons = $$('[data-preview-resume]');
+    const resumeViewerStage = $('#resumeViewerStage');
+    const resumeCanvasStack = $('#resumeCanvasStack');
+    const resumeLoader = $('#resumeLoader');
+    const resumePreviewFrame = $('#resumePreviewFrame');
+    const resumePreviewLabel = $('#resumePreviewLabel');
+    const resumeActiveOpen = $('#resumeActiveOpen');
+    const resumeActiveDownload = $('#resumeActiveDownload');
+    const resumeClosePrimary = $('#closeResumeModal');
+    const resumeZoomGroup = $('#resumeZoomGroup');
+    const resumeZoomOut = $('#resumeZoomOut');
+    const resumeZoomFit = $('#resumeZoomFit');
+    const resumeZoomIn = $('#resumeZoomIn');
+    const resumeZoomReadout = $('#resumeZoomReadout');
+
+    const resumeFiles = {
+        qa: {
+            label: 'QA Engineer \u00b7 ASHIK_E_A.pdf',
+            url: 'assets/docs/Ashik_E_A_QA_Engineer_Resume.pdf',
+            filename: 'Ashik_E_A_QA_Engineer_Resume.pdf'
+        },
+        se: {
+            label: 'Software Engineer \u00b7 Testing & Development',
+            url: 'assets/docs/Ashik_E_A_Software_Engineer_Resume.pdf',
+            filename: 'Ashik_E_A_Software_Engineer_Resume.pdf'
+        }
+    };
+
+    let activeResumeKey = 'qa';
+    let resumeZoomMode = 'fit'; // 'fit' | number
+    let resumeScale = 1.25;
+    let resumeRenderToken = 0;
+    let resumeLastFocused = null;
+    let pdfjsLoadPromise = null;
+    const pdfDocCache = new Map();
+
+    const loadPdfJs = () => {
+        if (window.pdfjsLib) {
+            return Promise.resolve(window.pdfjsLib);
+        }
+        if (pdfjsLoadPromise) return pdfjsLoadPromise;
+
+        pdfjsLoadPromise = new Promise((resolve, reject) => {
+            const script = document.createElement('script');
+            script.src = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js';
+            script.async = true;
+            script.onload = () => {
+                if (window.pdfjsLib) {
+                    window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+                        'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+                    resolve(window.pdfjsLib);
+                } else {
+                    reject(new Error('pdfjsLib unavailable'));
+                }
+            };
+            script.onerror = () => reject(new Error('Failed to load PDF.js'));
+            document.head.appendChild(script);
+        });
+
+        return pdfjsLoadPromise;
+    };
+
+    const showIframeFallback = (meta) => {
+        if (resumeLoader) resumeLoader.hidden = true;
+        if (resumeCanvasStack) {
+            resumeCanvasStack.innerHTML = '';
+            resumeCanvasStack.hidden = true;
+        }
+        if (resumeZoomGroup) resumeZoomGroup.hidden = true;
+
+        if (resumePreviewFrame) {
+            resumePreviewFrame.hidden = false;
+            const viewerUrl = `${meta.url}#toolbar=1&navpanes=0&scrollbar=1`;
+            if (resumePreviewFrame.getAttribute('src') !== viewerUrl) {
+                resumePreviewFrame.setAttribute('src', viewerUrl);
+            }
+        }
+    };
+
+    const updateZoomUI = (effectiveScale) => {
+        if (resumeZoomFit) {
+            const isFit = resumeZoomMode === 'fit';
+            resumeZoomFit.classList.toggle('is-active', isFit);
+            resumeZoomFit.setAttribute('aria-pressed', String(isFit));
+        }
+        if (resumeZoomReadout) {
+            resumeZoomReadout.textContent = `${Math.round(effectiveScale * 100)}%`;
+        }
+    };
+
+    const renderResumePdf = async (key, resetScroll = true) => {
+        const meta = resumeFiles[key] || resumeFiles.qa;
+        const token = ++resumeRenderToken;
+
+        if (window.location.protocol === 'file:') {
+            showIframeFallback(meta);
+            return;
+        }
+
+        if (resumePreviewFrame) resumePreviewFrame.hidden = true;
+        if (resumeZoomGroup) resumeZoomGroup.hidden = false;
+        if (resumeLoader) resumeLoader.hidden = false;
+        if (resumeCanvasStack) {
+            resumeCanvasStack.hidden = false;
+        }
+
+        try {
+            const pdfjsLib = await loadPdfJs();
+            if (token !== resumeRenderToken) return;
+
+            let pdfDoc = pdfDocCache.get(meta.url);
+            if (!pdfDoc) {
+                pdfDoc = await pdfjsLib.getDocument(meta.url).promise;
+                pdfDocCache.set(meta.url, pdfDoc);
+            }
+            if (token !== resumeRenderToken) return;
+
+            const firstPage = await pdfDoc.getPage(1);
+            if (token !== resumeRenderToken) return;
+
+            const baseViewport = firstPage.getViewport({ scale: 1 });
+            const stageWidth = Math.max((resumeViewerStage?.clientWidth || 720) - 32, 260);
+            const fitScale = Math.max(0.55, Math.min(stageWidth / baseViewport.width, 2.2));
+            const targetScale = resumeZoomMode === 'fit'
+                ? fitScale
+                : Math.max(0.6, Math.min(2.6, resumeScale));
+
+            resumeScale = targetScale;
+            updateZoomUI(targetScale);
+
+            const fragment = document.createDocumentFragment();
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+            for (let pageNum = 1; pageNum <= pdfDoc.numPages; pageNum++) {
+                const page = pageNum === 1 ? firstPage : await pdfDoc.getPage(pageNum);
+                if (token !== resumeRenderToken) return;
+
+                const cssViewport = page.getViewport({ scale: targetScale });
+                const renderViewport = page.getViewport({ scale: targetScale * dpr });
+
+                const sheet = document.createElement('div');
+                sheet.className = 'resume-page-sheet';
+
+                const canvas = document.createElement('canvas');
+                canvas.width = Math.floor(renderViewport.width);
+                canvas.height = Math.floor(renderViewport.height);
+                canvas.style.width = `${Math.floor(cssViewport.width)}px`;
+                canvas.style.height = `${Math.floor(cssViewport.height)}px`;
+
+                const ctx = canvas.getContext('2d', { alpha: false });
+                sheet.appendChild(canvas);
+                fragment.appendChild(sheet);
+
+                await page.render({ canvasContext: ctx, viewport: renderViewport }).promise;
+                if (token !== resumeRenderToken) return;
+            }
+
+            if (resumeCanvasStack) {
+                resumeCanvasStack.innerHTML = '';
+                resumeCanvasStack.appendChild(fragment);
+            }
+            if (resumeLoader) resumeLoader.hidden = true;
+            if (resetScroll && resumeViewerStage) {
+                const prevBehavior = resumeViewerStage.style.scrollBehavior;
+                resumeViewerStage.style.scrollBehavior = 'auto';
+                resumeViewerStage.scrollTop = 0;
+                resumeViewerStage.scrollLeft = 0;
+                resumeViewerStage.style.scrollBehavior = prevBehavior;
+            }
+        } catch (err) {
+            if (token !== resumeRenderToken) return;
+            showIframeFallback(meta);
+        }
+    };
+
+    const selectResumeTrack = (key) => {
+        const meta = resumeFiles[key] || resumeFiles.qa;
+        activeResumeKey = key in resumeFiles ? key : 'qa';
+
+        resumeTabButtons.forEach(btn => {
+            const isActive = btn.dataset.previewResume === activeResumeKey;
+            btn.classList.toggle('is-active', isActive);
+            btn.setAttribute('aria-selected', String(isActive));
+        });
+
+        if (resumePreviewLabel) {
+            resumePreviewLabel.textContent = meta.label;
+        }
+        if (resumeActiveOpen) {
+            resumeActiveOpen.href = meta.url;
+        }
+        if (resumeActiveDownload) {
+            resumeActiveDownload.href = meta.url;
+            resumeActiveDownload.download = meta.filename;
+        }
+
+        if (resumeModal?.classList.contains('open')) {
+            renderResumePdf(activeResumeKey, true);
+        }
+    };
+
+    const openResumeModal = () => {
+        if (!resumeModal) return;
+
+        resumeLastFocused = document.activeElement;
+        resumeModal.classList.add('open');
+        resumeModal.setAttribute('aria-hidden', 'false');
+        document.body.classList.add('report-viewer-open');
+
+        resumeZoomMode = 'fit';
+        selectResumeTrack(activeResumeKey);
+
+        window.setTimeout(() => {
+            resumeClosePrimary?.focus();
+        }, 40);
+    };
+
+    const closeResumeModal = () => {
+        if (!resumeModal) return;
+
+        resumeModal.classList.remove('open');
+        resumeModal.setAttribute('aria-hidden', 'true');
+        document.body.classList.remove('report-viewer-open');
+
+        if (resumeLastFocused && typeof resumeLastFocused.focus === 'function') {
+            resumeLastFocused.focus();
+        }
+    };
+
+    if (resumeModal && resumeOpenButtons.length) {
+        resumeOpenButtons.forEach(button => {
+            button.addEventListener('click', openResumeModal);
+        });
+
+        resumeCloseButtons.forEach(button => {
+            button.addEventListener('click', closeResumeModal);
+        });
+
+        resumeTabButtons.forEach(button => {
+            button.addEventListener('click', () => {
+                selectResumeTrack(button.dataset.previewResume);
+            });
+        });
+
+        resumeZoomIn?.addEventListener('click', () => {
+            resumeZoomMode = 'manual';
+            resumeScale = Math.min(2.6, Math.round((resumeScale + 0.2) * 100) / 100);
+            renderResumePdf(activeResumeKey, false);
+        });
+
+        resumeZoomOut?.addEventListener('click', () => {
+            resumeZoomMode = 'manual';
+            resumeScale = Math.max(0.6, Math.round((resumeScale - 0.2) * 100) / 100);
+            renderResumePdf(activeResumeKey, false);
+        });
+
+        resumeZoomFit?.addEventListener('click', () => {
+            resumeZoomMode = 'fit';
+            renderResumePdf(activeResumeKey, true);
+        });
+
+        let resumeResizeTimer = null;
+        window.addEventListener('resize', () => {
+            if (!resumeModal.classList.contains('open') || resumeZoomMode !== 'fit') return;
+            window.clearTimeout(resumeResizeTimer);
+            resumeResizeTimer = window.setTimeout(() => {
+                renderResumePdf(activeResumeKey, false);
+            }, 150);
+        });
+
+        document.addEventListener('keydown', event => {
+            if (
+                event.key === 'Escape' &&
+                resumeModal.classList.contains('open')
+            ) {
+                closeResumeModal();
+            }
+        });
+    }
+
+
+    /* =====================================================
+       EDUCATION & QA ROADMAP TRAVELING MODAL
+       Triggered by clicking SCROLL TO INSPECT ME (.qa-scroll-cue)
+    ===================================================== */
+    const roadmapModal = $('#roadmapModal');
+    const roadmapOpenButtons = $$('[data-open-roadmap], .qa-scroll-cue');
+    const roadmapCloseButtons = $$('[data-close-roadmap]');
+    const roadmapReplayBtn = $('#roadmapReplayBtn');
+    const roadmapClosePrimary = $('#closeRoadmapModal');
+    const roadmapStops = $$('[data-roadmap-stop]');
+    const roadmapCards = $$('[data-roadmap-card]');
+    const roadmapModules = $$('.roadmap-module-card');
+    const roadmapRailFill = $('#roadmapRailFill');
+    const roadmapTraveler = $('#roadmapTraveler');
+    const roadmapSpineFill = $('#roadmapSpineFill');
+    const roadmapScrollArea = $('#roadmapScrollArea');
+    const roadmapStatusText = $('#roadmapStatusText');
+
+    const roadmapLabels = [
+        'Step 1 / 3 · BCA — Software Foundations (2021–2024)',
+        'Step 2 / 3 · MCA — Full-Stack, AI & Python (2024–2026)',
+        'Step 3 / 3 · Now: QA Engineering (Modules 1–10)'
+    ];
+
+    let roadmapStepTimers = [];
+    let roadmapLastFocused = null;
+
+    const clearRoadmapTimers = () => {
+        roadmapStepTimers.forEach(id => window.clearTimeout(id));
+        roadmapStepTimers = [];
+    };
+
+    const setRoadmapProgress = (stepIdx, scrollToCard = true) => {
+        const clamped = Math.max(0, Math.min(stepIdx, roadmapStops.length - 1));
+        const pct = roadmapStops.length > 1
+            ? (clamped / (roadmapStops.length - 1)) * 100
+            : 100;
+
+        if (roadmapRailFill) {
+            roadmapRailFill.style.transform = `scaleX(${pct / 100})`;
+        }
+        if (roadmapTraveler) {
+            roadmapTraveler.style.left = `${pct}%`;
+        }
+        if (roadmapSpineFill) {
+            roadmapSpineFill.style.transform = `scaleY(${pct / 100})`;
+        }
+
+        roadmapStops.forEach((stop, idx) => {
+            stop.classList.toggle('is-reached', idx <= clamped);
+            stop.classList.toggle('is-current', idx === clamped);
+        });
+
+        roadmapCards.forEach((card, idx) => {
+            card.classList.toggle('is-reached', idx <= clamped);
+            card.classList.toggle('is-current', idx === clamped);
+        });
+
+        if (roadmapStatusText) {
+            roadmapStatusText.textContent = roadmapLabels[clamped] || '';
+        }
+
+        if (scrollToCard && roadmapScrollArea && roadmapCards[clamped]) {
+            const cardEl = roadmapCards[clamped];
+            const areaTop = roadmapScrollArea.getBoundingClientRect().top;
+            const cardTop = cardEl.getBoundingClientRect().top;
+            const targetScrollTop = roadmapScrollArea.scrollTop + (cardTop - areaTop) - 14;
+            roadmapScrollArea.scrollTo({
+                top: Math.max(0, targetScrollTop),
+                behavior: reducedMotion ? 'auto' : 'smooth'
+            });
+        }
+    };
+
+    const scrollChildIntoRoadmapView = (childEl) => {
+        if (!roadmapScrollArea || !childEl) return;
+        const areaTop = roadmapScrollArea.getBoundingClientRect().top;
+        const areaHeight = roadmapScrollArea.clientHeight || 420;
+        const childRect = childEl.getBoundingClientRect();
+        const offsetInArea = childRect.top - areaTop;
+        if (offsetInArea < 16 || offsetInArea + childRect.height > areaHeight - 16) {
+            const targetScrollTop = roadmapScrollArea.scrollTop + offsetInArea - 24;
+            roadmapScrollArea.scrollTo({
+                top: Math.max(0, targetScrollTop),
+                behavior: reducedMotion ? 'auto' : 'smooth'
+            });
+        }
+    };
+
+    const setActiveRoadmapModule = (modIndex, statusPrefix = 'Traveling Modules') => {
+        roadmapModules.forEach((mod, idx) => {
+            mod.classList.toggle('is-lit', idx <= modIndex);
+            mod.classList.toggle('is-traveling', idx === modIndex);
+        });
+
+        const currentMod = roadmapModules[modIndex];
+        if (currentMod) {
+            const modTitle = $('h4', currentMod)?.textContent?.trim() || `Module ${modIndex + 1}`;
+            if (roadmapStatusText) {
+                roadmapStatusText.textContent = `${statusPrefix} · MOD ${modIndex + 1} / ${roadmapModules.length}: ${modTitle}`;
+            }
+            scrollChildIntoRoadmapView(currentMod);
+        }
+    };
+
+    const revealQaModulesSequentially = () => {
+        roadmapModules.forEach(mod => mod.classList.remove('is-lit', 'is-traveling'));
+
+        if (reducedMotion) {
+            roadmapModules.forEach(mod => mod.classList.add('is-lit'));
+            if (roadmapStatusText) {
+                roadmapStatusText.textContent = 'Completed Route: BCA → MCA → QA Engineering (All 10 Modules)';
+            }
+            return;
+        }
+
+        const modIntervalMs = 620;
+        const startDelayMs = 650;
+
+        roadmapModules.forEach((_, idx) => {
+            const tId = window.setTimeout(() => {
+                setActiveRoadmapModule(idx, 'Traveling Modules');
+            }, startDelayMs + idx * modIntervalMs);
+            roadmapStepTimers.push(tId);
+        });
+
+        const finishTimer = window.setTimeout(() => {
+            roadmapModules.forEach(mod => mod.classList.remove('is-traveling'));
+            if (roadmapStatusText) {
+                roadmapStatusText.textContent = 'Completed Route: BCA → MCA → QA Engineering (All 10 Modules)';
+            }
+        }, startDelayMs + roadmapModules.length * modIntervalMs + 600);
+        roadmapStepTimers.push(finishTimer);
+    };
+
+    const playRoadmapJourney = () => {
+        clearRoadmapTimers();
+        roadmapModules.forEach(mod => mod.classList.remove('is-lit', 'is-traveling'));
+
+        if (roadmapScrollArea) {
+            roadmapScrollArea.scrollTo({ top: 0, behavior: 'auto' });
+        }
+
+        if (reducedMotion) {
+            setRoadmapProgress(roadmapStops.length - 1, false);
+            revealQaModulesSequentially();
+            return;
+        }
+
+        setRoadmapProgress(0, false);
+
+        const stepIntervalMs = 1500;
+        for (let step = 1; step < roadmapStops.length; step++) {
+            const timerId = window.setTimeout(() => {
+                setRoadmapProgress(step, true);
+                if (step === roadmapStops.length - 1) {
+                    revealQaModulesSequentially();
+                }
+            }, step * stepIntervalMs);
+            roadmapStepTimers.push(timerId);
+        }
+    };
+
+    const openRoadmapModal = () => {
+        if (!roadmapModal) return;
+
+        roadmapLastFocused = document.activeElement;
+        roadmapModal.classList.add('open');
+        roadmapModal.setAttribute('aria-hidden', 'false');
+        document.body.classList.add('report-viewer-open');
+
+        playRoadmapJourney();
+
+        window.setTimeout(() => {
+            roadmapClosePrimary?.focus();
+        }, 40);
+    };
+
+    const closeRoadmapModal = () => {
+        if (!roadmapModal) return;
+
+        clearRoadmapTimers();
+        roadmapModal.classList.remove('open');
+        roadmapModal.setAttribute('aria-hidden', 'true');
+        document.body.classList.remove('report-viewer-open');
+
+        if (roadmapLastFocused && typeof roadmapLastFocused.focus === 'function') {
+            roadmapLastFocused.focus();
+        }
+    };
+
+    if (roadmapModal && roadmapOpenButtons.length) {
+        roadmapOpenButtons.forEach(button => {
+            button.addEventListener('click', openRoadmapModal);
+        });
+
+        roadmapCloseButtons.forEach(button => {
+            button.addEventListener('click', closeRoadmapModal);
+        });
+
+        roadmapReplayBtn?.addEventListener('click', playRoadmapJourney);
+
+        roadmapStops.forEach((stop, idx) => {
+            stop.addEventListener('click', () => {
+                clearRoadmapTimers();
+                setRoadmapProgress(idx, true);
+                if (idx === roadmapStops.length - 1) {
+                    revealQaModulesSequentially();
+                } else {
+                    roadmapModules.forEach(mod => mod.classList.remove('is-lit', 'is-traveling'));
+                }
+            });
+        });
+
+        roadmapModules.forEach((mod, idx) => {
+            mod.addEventListener('click', () => {
+                clearRoadmapTimers();
+                setRoadmapProgress(roadmapStops.length - 1, false);
+                setActiveRoadmapModule(idx, 'Inspecting Module');
+            });
+        });
+
+        document.addEventListener('keydown', event => {
+            if (
+                event.key === 'Escape' &&
+                roadmapModal.classList.contains('open')
+            ) {
+                closeRoadmapModal();
+            }
+        });
+    }
 
 })();
 

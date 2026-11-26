@@ -112,8 +112,8 @@
 
   // Safely render a small Markdown subset. Model HTML is always escaped first.
   const SECTION_IDS = new Set([
-    "about", "experience", "skills", "projects", "education",
-    "certifications", "contact"
+    "home", "qa-showcase", "about", "experience", "skills",
+    "projects", "qa-tests", "education", "certifications", "contact"
   ]);
 
   function escapeHTML(value) {
@@ -287,7 +287,27 @@
     }
   }
 
-  // Send a message to the Groq-powered backend.
+  const ALL_PROJECTS_REPLY = [
+    "Here are all of **Ashik E A's projects**:",
+    "",
+    "1. **Eco Shop — Manual Testing Project** (*E-Commerce Application Testing*): Application analysis, test scenario preparation, test case creation, execution, defect tracking, and Excel test reporting (Manual Testing, Functional & Regression Testing).",
+    "2. **LiveEvent — Full Stack Project** (*Event Management System with Emotion Detection*): Event booking platform with role-based dashboards, RESTful APIs, and NLP sentiment analysis of attendee feedback (**Python, Django, MySQL, REST API, NLP**).",
+    "3. **TiCare — Web Application** (*Pet Vaccination Management System*): Web application featuring CRUD operations, automated vaccination reminders, role-based dashboards, and relational database design (**PHP, MySQL**).",
+    "4. **Construction Helper — Android Application** (*Multi-Role Android Application*): Role-based access control and CRUD workflows connected to a PHP REST API backend (**Java, Android Studio, PHP, MySQL, REST API**).",
+    "5. **Automation Test Simulator** (*Interactive QA Demo*): Simulated end-to-end test execution flows in **Playwright** and **Selenium** covering checkout, authentication, and coupon edge cases.",
+    "",
+    "Explore the full cards in [Projects](#projects) or try the [Automation Test Simulator](#qa-tests)."
+  ].join("\n");
+
+  function isAllProjectsQuery(text) {
+    const clean = String(text || "").trim();
+    if (!/\bprojects?\b/i.test(clean)) return false;
+    const mentionsSingleProject = /\b(eco\s*shop|live\s*event|ticare|construction\s*helper)\b/i.test(clean);
+    const asksConceptualQa = /\b(stlc|sdlc|test\s*plan|difference|explain\s+(testing|manual|automation))\b/i.test(clean);
+    return !mentionsSingleProject && !asksConceptualQa;
+  }
+
+  // Send a message to the Groq-powered backend (with accurate local project list).
   async function send(question) {
     const clean = question.trim();
 
@@ -296,6 +316,19 @@
     addMessage(clean, "user");
 
     input.value = "";
+
+    if (isAllProjectsQuery(clean)) {
+      const replyEl = addMessage(formatAnswer(ALL_PROJECTS_REPLY), "bot");
+      conversation.push(
+        { role: "user", content: clean },
+        { role: "assistant", content: ALL_PROJECTS_REPLY }
+      );
+      if (conversation.length > MAX_HISTORY) {
+        conversation.splice(0, conversation.length - MAX_HISTORY);
+      }
+      messages.scrollTop = messages.scrollHeight;
+      return replyEl;
+    }
 
     const typing = addMessage(
       '<span class="chatbot-typing" aria-label="Assistant is typing"><i></i><i></i><i></i></span>',
