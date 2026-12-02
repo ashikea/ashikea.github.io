@@ -42,6 +42,7 @@
                 pageLoader.classList.add("hidden");
                 pageLoader.setAttribute("aria-hidden", "true");
                 document.body.classList.remove("is-loading");
+                window.dispatchEvent(new CustomEvent("portfolio:ready"));
 
                 window.setTimeout(() => {
                     pageLoader.remove();
@@ -373,6 +374,12 @@
 
             scrollSpyLockedUntil = performance.now() + 850;
             scrollToTarget(target);
+
+            if (hash === '#qa-showcase' && typeof window.replayQaHeadline === 'function') {
+                window.setTimeout(() => window.replayQaHeadline(), reducedMotion ? 0 : 420);
+            } else if (hash === '#about' && typeof window.replayAboutTyping === 'function') {
+                window.setTimeout(() => window.replayAboutTyping(), reducedMotion ? 0 : 420);
+            }
 
             history.pushState(
                 null,
@@ -2740,6 +2747,180 @@ if (form && note) {
                 closeRoadmapModal();
             }
         });
+    }
+
+
+    /* =====================================================
+       QA SHOWCASE HEADLINE & ABOUT SECTION REPLAYABLE MOTION
+       Triggers smoothly after initial loader closes whenever
+       the user scrolls or switches to #qa-showcase or #about.
+    ===================================================== */
+    const isPageReady = () => !document.body.classList.contains('is-loading');
+
+    const qaShowcaseCopy = $('.qa-showcase-copy');
+    let qaHeadlineTimer = 0;
+    let qaInViewport = false;
+
+    const replayQaHeadline = () => {
+        if (!qaShowcaseCopy || reducedMotion || !isPageReady()) return;
+        window.clearTimeout(qaHeadlineTimer);
+        qaShowcaseCopy.classList.remove('qa-headline-play');
+        window.requestAnimationFrame(() => {
+            window.requestAnimationFrame(() => {
+                qaShowcaseCopy.classList.add('qa-headline-play');
+            });
+        });
+    };
+
+    window.replayQaHeadline = replayQaHeadline;
+
+    if (qaShowcaseCopy && 'IntersectionObserver' in window && !reducedMotion) {
+        const qaHeadlineObserver = new IntersectionObserver(
+            (entries) => {
+                for (const entry of entries) {
+                    if (entry.isIntersecting) {
+                        qaInViewport = true;
+                        if (isPageReady() && !qaShowcaseCopy.classList.contains('qa-headline-play')) {
+                            window.clearTimeout(qaHeadlineTimer);
+                            qaHeadlineTimer = window.setTimeout(replayQaHeadline, 80);
+                        }
+                    } else {
+                        qaInViewport = false;
+                        window.clearTimeout(qaHeadlineTimer);
+                        qaShowcaseCopy.classList.remove('qa-headline-play');
+                    }
+                }
+            },
+            { rootMargin: '0px 0px -6% 0px', threshold: 0.14 }
+        );
+
+        qaHeadlineObserver.observe(qaShowcaseCopy);
+    } else if (qaShowcaseCopy) {
+        qaShowcaseCopy.classList.add('qa-headline-play');
+    }
+
+    /* =====================================================
+       ABOUT SECTION — SLOW ZERO-REFLOW WORD TYPING
+       Pre-measures layout inside a single fragment so card
+       height stays fixed with zero layout shifts during typing.
+       Replays cleanly on scrolling into or switching to #about.
+    ===================================================== */
+    const aboutTextCard = $('#about .about-card');
+    const aboutParagraphs = aboutTextCard ? $$('p', aboutTextCard) : [];
+
+    if (aboutTextCard && aboutParagraphs.length && !reducedMotion && 'IntersectionObserver' in window) {
+        const wordQueue = [];
+
+        aboutParagraphs.forEach((p, pIdx) => {
+            const fullText = p.textContent.replace(/\s+/g, ' ').trim();
+            if (!fullText) return;
+
+            p.setAttribute('aria-label', fullText);
+            const words = fullText.split(' ');
+            const frag = document.createDocumentFragment();
+
+            words.forEach((word, wIdx) => {
+                const span = document.createElement('span');
+                span.className = 'about-word';
+                span.setAttribute('aria-hidden', 'true');
+                span.textContent = word;
+                frag.appendChild(span);
+
+                if (wIdx < words.length - 1) {
+                    frag.appendChild(document.createTextNode(' '));
+                }
+
+                const isParaEnd = wIdx === words.length - 1 && pIdx < aboutParagraphs.length - 1;
+                wordQueue.push({
+                    el: span,
+                    delayAfter: isParaEnd ? 340 : 125
+                });
+            });
+
+            p.replaceChildren(frag);
+        });
+
+        let aboutTypingTimer = 0;
+        let typingIndex = 0;
+        let isTypingAbout = false;
+        let aboutInViewport = false;
+
+        const resetAboutTyping = () => {
+            window.clearTimeout(aboutTypingTimer);
+            aboutTypingTimer = 0;
+            isTypingAbout = false;
+            typingIndex = 0;
+            wordQueue.forEach(item => {
+                item.el.classList.remove('is-typed', 'is-current-word');
+            });
+        };
+
+        const stepAboutTyping = () => {
+            if (!isTypingAbout) return;
+
+            if (typingIndex > 0) {
+                wordQueue[typingIndex - 1].el.classList.remove('is-current-word');
+            }
+
+            if (typingIndex >= wordQueue.length) {
+                isTypingAbout = false;
+                return;
+            }
+
+            const item = wordQueue[typingIndex];
+            item.el.classList.add('is-typed', 'is-current-word');
+            typingIndex++;
+
+            if (typingIndex < wordQueue.length) {
+                aboutTypingTimer = window.setTimeout(stepAboutTyping, item.delayAfter);
+            } else {
+                aboutTypingTimer = window.setTimeout(() => {
+                    item.el.classList.remove('is-current-word');
+                    isTypingAbout = false;
+                }, 900);
+            }
+        };
+
+        const replayAboutTyping = () => {
+            if (!isPageReady()) return;
+            resetAboutTyping();
+            isTypingAbout = true;
+            aboutTypingTimer = window.setTimeout(stepAboutTyping, 180);
+        };
+
+        window.replayAboutTyping = replayAboutTyping;
+
+        const aboutObserver = new IntersectionObserver(
+            (entries) => {
+                for (const entry of entries) {
+                    if (entry.isIntersecting) {
+                        aboutInViewport = true;
+                        if (isPageReady() && !isTypingAbout && typingIndex === 0) {
+                            replayAboutTyping();
+                        }
+                    } else {
+                        aboutInViewport = false;
+                        resetAboutTyping();
+                    }
+                }
+            },
+            { rootMargin: '0px 0px -8% 0px', threshold: 0.12 }
+        );
+
+        aboutObserver.observe(aboutTextCard);
+
+        window.addEventListener('portfolio:ready', () => {
+            if (qaInViewport && !qaShowcaseCopy?.classList.contains('qa-headline-play')) {
+                replayQaHeadline();
+            }
+            if (aboutInViewport && !isTypingAbout && typingIndex === 0) {
+                replayAboutTyping();
+            }
+        }, { once: true });
+    } else {
+        window.addEventListener('portfolio:ready', () => {
+            if (qaInViewport) replayQaHeadline();
+        }, { once: true });
     }
 
 })();

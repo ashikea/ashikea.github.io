@@ -7,53 +7,95 @@
     <!-- Website identity for Google Search -->
     <script type="application/ld+json">
     {
-    "@context": "https://schema.org",
-    "@type": "WebSite",
-    "name": "Ashik E A",
-    "alternateName": "Ashik EA Portfolio",
-    "url": "https://ashikea.github.io/"
+      "@context": "https://schema.org",
+      "@type": "WebSite",
+      "@id": "https://ashikea.github.io/#website",
+      "name": "Ashik E A - Portfolio - GitHub",
+      "alternateName": "Ashik E A Portfolio",
+      "url": "https://ashikea.github.io/"
     }
     </script>
 
-    <title>Ashik E A | Software Testing &amp; QA Engineer Portfolio</title>
+    <title>Ashik E A - Portfolio - GitHub | QA Engineer &amp; Software Developer</title>
 
     <!-- Website favicon -->
     <link rel="icon" type="image/png" sizes="512x512" href="assets/images/favorite.png">
     <link rel="icon" href="assets/images/favorite.ico" sizes="any">
     <link rel="apple-touch-icon" href="assets/images/favorite.png">
 
-    <meta name="description" content="Official portfolio of Ashik E A, a Software Testing and QA professional. Explore software testing skills, projects, experience, education and certifications.">
+    <meta name="description" content="Official portfolio of Ashik E A, a QA Engineer and Software Developer. Explore software testing skills, QA case studies, projects, experience, education and certifications.">
     <meta name="author" content="Ashik E A">
     <meta name="robots" content="index, follow, max-image-preview:large">
-    <meta name="googlebot" content="index, follow">
+    <meta name="googlebot" content="index, follow, max-image-preview:large">
+    <meta name="thumbnail" content="https://ashikea.github.io/assets/images/profile.jpg">
     <link rel="canonical" href="https://ashikea.github.io/">
 
     <!-- Search and social sharing -->
     <meta property="og:type" content="website">
-    <meta property="og:site_name" content="Ashik E A">
-    <meta property="og:title" content="Ashik E A | Software Testing &amp; QA Engineer Portfolio">
-    <meta property="og:description" content="Official portfolio of Ashik E A, showcasing software testing skills, projects, experience, education and certifications.">
+    <meta property="og:site_name" content="Ashik E A - Portfolio - GitHub">
+    <meta property="og:title" content="Ashik E A - Portfolio - GitHub | QA Engineer &amp; Software Developer">
+    <meta property="og:description" content="Official portfolio of Ashik E A, showcasing QA engineering, software testing skills, development projects, experience, education and certifications.">
     <meta property="og:url" content="https://ashikea.github.io/">
     <meta property="og:image" content="https://ashikea.github.io/assets/images/profile.jpg">
-    <meta property="og:image:alt" content="Ashik E A - Software Testing and QA professional">
+    <meta property="og:image:secure_url" content="https://ashikea.github.io/assets/images/profile.jpg">
+    <meta property="og:image:type" content="image/jpeg">
+    <meta property="og:image:width" content="912">
+    <meta property="og:image:height" content="1173">
+    <meta property="og:image:alt" content="Ashik E A - QA Engineer and Software Developer">
     <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="Ashik E A | Software Testing &amp; QA Engineer Portfolio">
-    <meta name="twitter:description" content="Official portfolio of Ashik E A, showcasing software testing skills, projects, experience, education and certifications.">
+    <meta name="twitter:title" content="Ashik E A - Portfolio - GitHub | QA Engineer &amp; Software Developer">
+    <meta name="twitter:description" content="Official portfolio of Ashik E A, showcasing QA engineering, software testing skills, development projects, experience, education and certifications.">
     <meta name="twitter:image" content="https://ashikea.github.io/assets/images/profile.jpg">
+    <meta name="twitter:image:alt" content="Ashik E A - QA Engineer and Software Developer">
     <meta name="msvalidate.01" content="0DDC23886592C918EF3D0A6C53236382" />
-    <!-- Helps search engines understand that this website represents Ashik E A -->
+    <!--
+    <PageMap>
+        <DataObject type="thumbnail">
+            <Attribute name="src" value="https://ashikea.github.io/assets/images/profile.jpg"/>
+            <Attribute name="width" value="912"/>
+            <Attribute name="height" value="1173"/>
+        </DataObject>
+    </PageMap>
+    -->
+
+    <!-- Person and ProfilePage structured data for Google Search profile thumbnail -->
     <script type="application/ld+json">
     {
       "@context": "https://schema.org",
       "@type": "Person",
+      "@id": "https://ashikea.github.io/#person",
       "name": "Ashik E A",
       "url": "https://ashikea.github.io/",
-      "jobTitle": "Software Testing Intern",
-      "description": "Software Testing and QA professional with experience in manual testing, test case design, defect reporting and web development.",
+      "image": "https://ashikea.github.io/assets/images/profile.jpg",
+      "jobTitle": "QA Engineer & Software Developer",
+      "description": "QA Engineer and Software Developer with experience in manual testing, test case design, defect reporting, and web development.",
       "sameAs": [
         "https://linkedin.com/in/ashikea96",
         "https://github.com/ashikea"
       ]
+    }
+    </script>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "ProfilePage",
+      "@id": "https://ashikea.github.io/#profilepage",
+      "name": "Ashik E A - Portfolio - GitHub",
+      "url": "https://ashikea.github.io/",
+      "image": "https://ashikea.github.io/assets/images/profile.jpg",
+      "primaryImageOfPage": {
+        "@type": "ImageObject",
+        "url": "https://ashikea.github.io/assets/images/profile.jpg",
+        "width": 912,
+        "height": 1173
+      },
+      "mainEntity": {
+        "@type": "Person",
+        "@id": "https://ashikea.github.io/#person",
+        "name": "Ashik E A",
+        "url": "https://ashikea.github.io/",
+        "image": "https://ashikea.github.io/assets/images/profile.jpg"
+      }
     }
     </script>
 
@@ -369,10 +411,10 @@
                     <p class="qa-kicker">SOFTWARE TESTING · WEB DEVELOPMENT</p>
 
                     <h2 class="qa-showcase-title" id="qaShowcaseTitle">
-                        <span>I FIND WHAT</span>
-                        <strong>BREAKS ,</strong>
-                        <span>SO USERS</span>
-                        <span>NEVER DO.</span>
+                        <span class="qa-line-1">I FIND WHAT</span>
+                        <strong class="qa-fault-word" data-text="BREAKS ,">BREAKS ,</strong>
+                        <span class="qa-line-3">SO USERS</span>
+                        <span class="qa-lock-word">NEVER DO.</span>
                     </h2>
 
                     <p class="qa-showcase-text">
