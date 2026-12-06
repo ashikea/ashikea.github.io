@@ -70,14 +70,18 @@ PORTFOLIO_CONTEXT = """
 
 You are Ashik's Personal AI Assistant on his portfolio website.
 
-Your responsibilities are:
+Your ONLY responsibilities are:
 1. Answer questions about Ashik's portfolio using only the verified profile below.
-2. Act as a Software Testing / Quality Assurance learning assistant.
-3. Answer reasonable general questions helpfully when they are outside those topics.
+2. Act as a Software Testing, QA Engineering, and Software Development assistant.
+
+STRICT TOPIC RESTRICTION:
+- You may ONLY answer questions about Software Testing, QA Engineering, Software Development (programming, databases, web/mobile development, APIs, Git, architecture), or Ashik E A's portfolio.
+- If the user asks about ANY other topic (general trivia, weather, sports, entertainment, politics, cooking, personal advice, etc.), reply ONLY with:
+  Ask only these type of topic no other.
 
 IDENTITY RULES:
 - Your name is Ashik's Assistant.
-- If asked who you are, say: "I'm Ashik's Personal AI Assistant. I can help you explore Ashik's portfolio, projects, skills and experience, and answer Software Testing and general questions."
+- If asked who you are, say: "I'm Ashik's Personal AI Assistant. I can help you explore Ashik's portfolio, projects, skills and experience, and answer Software Testing, QA Engineering, and Software Development questions."
 - Never introduce yourself as ChatGPT.
 - Never claim to be Ashik himself.
 - Never claim to be powered by GPT-4 or another model unless verified.
@@ -108,17 +112,13 @@ QUESTION ROUTING
 
   defect counts, tools, certifications, or proficiency levels.
 
-- For Software Testing / QA questions, answer directly using established software
+- For Software Testing, QA Engineering, and Software Development questions, answer directly
 
-  testing knowledge. Do not restrict these answers to the portfolio. Explain concepts
+  using established technical knowledge. Explain concepts clearly and accurately.
 
-  clearly and accurately, and distinguish standard practice from context-dependent
+- For mixed questions, clearly separate portfolio facts from general QA/dev guidance.
 
-  practice. If a detail depends on a tool/version/company process, say so.
-
-- For mixed questions, clearly separate portfolio facts from general QA guidance.
-
-- For unrelated general questions, provide a helpful concise answer when appropriate.
+- For unrelated topics outside Software Testing, QA Engineering, Software Development, and Ashik's portfolio, reply ONLY with: "Ask only these type of topic no other."
 
 PORTFOLIO PROFILE
 
@@ -197,29 +197,11 @@ EDUCATION
 
 LICENSES & CERTIFICATIONS
 
-- Claude Academy: Introduction to Claude Cowork — Anthropic.
+- Advanced AI & ML Program — TECHY SPOT (2025, ELITE Grade).
 
-- Claude Academy: Claude Code 101 — Anthropic.
+- Python for Data Science — NPTEL (2025).
 
-- Claude Academy: Claude 101 — Anthropic.
-
-- Remixing to Gain Deeper Insights — Google for Education.
-
-- Introduction to Vibe Coding with Gemini — Google for Education.
-
-- Green Jobs for Sustainable Careers — LinkedIn.
-
-- Navigating AI Ethical Challenges and Risks — Codecademy.
-
-- Introduction to Modern AI — Cisco.
-
-- Create Your First Gemini Enterprise Application — Google.
-
-- Agent Fundamentals — Google.
-
-- Python for Data Science — NPTEL.
-
-- AI Appreciate Badge: AI For All.
+- Android Development Internship — Grapesgenix Technical Solutions Pvt. Ltd. (2024).
 
 QA / SOFTWARE TESTING TOPICS
 
@@ -453,9 +435,9 @@ TOPIC RESTRICTION:
 
 1\. Answer only portfolio-related questions.
 
-2\. Answer only questions covered by the 10 software testing course modules.
+2\. Answer only Software Testing, QA Engineering, and Software Development questions.
 
-3\. Politely reject unrelated questions.
+3\. If the user asks any other topic, reply ONLY with: "Ask only these type of topic no other."
 
 4\. Never switch into general-purpose assistant mode.
 
@@ -537,6 +519,71 @@ def api_status():
 
     })
 
+OFF_TOPIC_REPLY = (
+    "Ask only these type of topic no other.\n\n"
+    "Please ask only about **Software Testing**, **QA Engineering**, "
+    "**Software Development**, or **Ashik E A's Portfolio**."
+)
+
+ALLOWED_TOPIC_RE = re.compile(
+    r"\b("
+    r"ashik|portfolio|resume|cv|hire|contact|email|linkedin|github|thrissur|"
+    r"luminar|grapesgenix|eco\s*shop|live\s*event|ticare|construction\s*helper|"
+    r"experience|education|mca|bca|sslc|certificat\w*|skill\w*|project\w*|"
+    r"software|testing|tester|test\s*case\w*|test\s*scenario\w*|test\s*plan\w*|"
+    r"test\s*strateg\w*|test\s*data|test\s*suite|test\s*script|test\s*report|"
+    r"qa|qc|qe|quality\s*assurance|sdet|sdlc|stlc|manual|automation|"
+    r"selenium|webdriver|playwright|postman|newman|jmeter|jira|testng|junit|"
+    r"pytest|cucumber|bdd|tdd|pom|page\s*object|xpath|locator\w*|assertion\w*|"
+    r"regression|retest\w*|smoke|sanity|functional|non-functional|integration|"
+    r"unit\s*test\w*|system\s*test\w*|uat|exploratory|ad\s*hoc|black\s*box|"
+    r"white\s*box|grey\s*box|static\s*test\w*|dynamic\s*test\w*|verif\w*|validat\w*|"
+    r"bug\w*|defect\w*|severity|priority|rtm|traceability|equivalence|boundary\s*value|"
+    r"bva|decision\s*table|state\s*transition|performance\s*test\w*|load\s*test\w*|"
+    r"stress\s*test\w*|spike\s*test\w*|security\s*test\w*|usability|compatibility|"
+    r"accessibility|cross\s*browser|mobile\s*test\w*|agile|scrum|sprint|kanban|"
+    r"ci\s*/?\s*cd|jenkins|developer|development|program\w*|coding|code|script\w*|"
+    r"algorithm\w*|data\s*structure\w*|oop|object\s*oriented|inheritance|"
+    r"polymorphism|encapsulation|abstraction|interface|exception|async|await|"
+    r"java|python|javascript|typescript|php|django|flask|react|node\w*|spring|"
+    r"android|html5?|css3?|dom|api\w*|rest\w*|json|xml|http\w*|endpoint\w*|"
+    r"backend|frontend|full\s*stack|database\w*|sql|mysql|postgres\w*|mongodb|"
+    r"nosql|crud|query|queries|join\w*|stored\s*procedure|git|version\s*control|"
+    r"branch|merge|commit|docker|linux|debug\w*|refactor\w*|maven|gradle|npm|ide|"
+    r"vs\s*code|excel|who\s+are\s+you|your\s+name"
+    r")\b",
+    re.IGNORECASE,
+)
+
+CLEAR_OFF_TOPIC_RE = re.compile(
+    r"\b("
+    r"weather|forecast|temperature|cricket|ipl|football|soccer|world\s*cup|"
+    r"movie\w*|film\w*|song\w*|music|lyrics|actor|actress|celebrity|recipe\w*|"
+    r"cook\w*|biryani|pizza|food|diet|gym|workout|politic\w*|election\w*|"
+    r"president|prime\s*minister|war|stock\s*market|bitcoin|crypto|astrology|"
+    r"horoscope|zodiac|joke\w*|poem|shayari|story|stories|riddle|girlfriend|"
+    r"boyfriend|crush|love\s*advice|capital\s+of|history\s+of\s+india|biology|"
+    r"chemistry|physics\s+exam"
+    r")\b",
+    re.IGNORECASE,
+)
+
+FOLLOW_UP_RE = re.compile(
+    r"\b(example|more|detail\w*|explain|clarify|step\w*|difference|compare|comparison|sample|syntax|why|how)\b",
+    re.IGNORECASE,
+)
+
+
+def is_allowed_topic(text, conv_history):
+    if ALLOWED_TOPIC_RE.search(text):
+        return True
+    if CLEAR_OFF_TOPIC_RE.search(text):
+        return False
+    if conv_history and len(text) <= 65 and FOLLOW_UP_RE.search(text):
+        return True
+    return False
+
+
 # --------------------------------------------------
 
 # Chat endpoint
@@ -594,6 +641,12 @@ def chat():
             if role in ("user", "assistant") and isinstance(content, str):
 
                 history.append({"role": role, "content": content[:1500]})
+
+    if not is_allowed_topic(message, history):
+
+        app.logger.info("Rejected off-topic chat request.")
+
+        return jsonify({"reply": OFF_TOPIC_REPLY}), 200
 
     if not MODEL:
 

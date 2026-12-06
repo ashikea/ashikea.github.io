@@ -2751,6 +2751,38 @@ if (form && note) {
 
 
     /* =====================================================
+       HERO TOOLS — SLOW RIGHT-TO-LEFT AD TICKER MARQUEE
+       Clones each tool list once for a seamless -50% loop
+       and pauses automatically when hero scrolls offscreen.
+    ===================================================== */
+    const heroToolsWrap = $('.hero-tools');
+    if (heroToolsWrap && !reducedMotion) {
+        $$('.hero-tool-marquee', heroToolsWrap).forEach((marquee) => {
+            const track = $('.hero-tool-track', marquee);
+            const list = track ? $('.hero-tool-list', track) : null;
+            if (!track || !list || $('.hero-tool-list-clone', track)) return;
+
+            const clone = list.cloneNode(true);
+            clone.classList.add('hero-tool-list-clone');
+            clone.setAttribute('aria-hidden', 'true');
+            track.appendChild(clone);
+            marquee.classList.add('is-ready');
+        });
+
+        if ('IntersectionObserver' in window) {
+            const heroToolsObserver = new IntersectionObserver(
+                (entries) => {
+                    for (const entry of entries) {
+                        heroToolsWrap.classList.toggle('is-offscreen', !entry.isIntersecting);
+                    }
+                },
+                { threshold: 0.01 }
+            );
+            heroToolsObserver.observe(heroToolsWrap);
+        }
+    }
+
+    /* =====================================================
        QA SHOWCASE HEADLINE & ABOUT SECTION REPLAYABLE MOTION
        Triggers smoothly after initial loader closes whenever
        the user scrolls or switches to #qa-showcase or #about.
