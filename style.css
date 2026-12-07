@@ -3757,7 +3757,12 @@ body.is-loading .particle {
 
 .loader-title {
     margin: 0 0 5px;
+    font-family: var(--font-head);
     font-size: 2rem;
+    font-weight: 700;
+    color: var(--burgundy-dark);
+    line-height: 1.2;
+    letter-spacing: -.025em;
 }
 
 .loader-title span {
